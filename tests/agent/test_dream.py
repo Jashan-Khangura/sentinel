@@ -191,6 +191,37 @@ class TestDreamRunCompletion:
             "stop_reason: missing response metadata"
         )
 
+    @pytest.mark.parametrize(
+        ("relative_path", "tag"),
+        [
+            ("memory/MEMORY.md", "[durable]"),
+            ("USER.md", "[CORRECTION]"),
+            ("SOUL.md", "[ ephemeral ]"),
+        ],
+    )
+    def test_unstripped_retention_tag_blocks_dream_completion(
+        self,
+        store,
+        relative_path: str,
+        tag: str,
+    ):
+        (store.workspace / relative_path).write_text(
+            f"# Memory\n- {tag} fact\n",
+            encoding="utf-8",
+        )
+
+        output_error = store.dream_output_validation_error()
+
+        assert output_error == f"{relative_path} contains unstripped tag {tag}"
+        assert not MemoryStore.dream_run_completed(
+            self._Resp(),
+            output_error=output_error,
+        )
+        assert MemoryStore.dream_incompletion_reason(
+            self._Resp(),
+            output_error=output_error,
+        ) == f"invalid memory output: {output_error}"
+
 
 class TestDreamTools:
     def test_dream_tools_are_restricted_to_file_edits(self, store):
@@ -678,6 +709,93 @@ class TestEphemeralDirect:
             assert marker in system_prompt
             assert request_text.count(marker) == 1
         assert loop.sessions.read_session_snapshot(session_key) is not None
+
+    async def test_dream_consolidation_applies_corrections_and_discards_transient_facts(
+        self,
+        _make_loop,
+    ):
+        from unittest.mock import AsyncMock
+
+        from nanobot.providers.base import ToolCallRequest
+
+        loop, store = _make_loop
+        store.write_memory(
+            "# Profile\n"
+            "- Prefers verbose answers.\n\n"
+            "# Projects\n"
+            "- Atlas uses PostgreSQL.\n"
+            "- Atlas uses PostgreSQL.\n"
+        )
+        store.append_history(
+            "[correction] The user now prefers concise answers, not verbose ones."
+        )
+        store.append_history(
+            "[durable] The Atlas project remains active and uses PostgreSQL."
+        )
+        store.append_history(
+            "[ephemeral] A temporary test server runs on port 4173 today."
+        )
+        store.append_history(
+            "[skip] A one-time failed login appeared in a test audit."
+        )
+        dream_input = store.build_dream_prompt()
+        assert dream_input is not None
+        prompt, _cursor = dream_input
+
+        consolidated_memory = (
+            "# Profile\n"
+            "- Prefers concise answers.\n\n"
+            "# Projects\n"
+            "- Atlas uses PostgreSQL.\n"
+        )
+        loop.provider.chat_stream_with_retry = AsyncMock(side_effect=[
+            LLMResponse(
+                content="",
+                tool_calls=[ToolCallRequest(
+                    id="write_consolidated_memory",
+                    name="write_file",
+                    arguments={
+                        "path": "memory/MEMORY.md",
+                        "content": consolidated_memory,
+                    },
+                )],
+                finish_reason="tool_calls",
+                usage=None,
+            ),
+            LLMResponse(
+                content="Memory consolidated.",
+                tool_calls=[],
+                finish_reason="stop",
+                usage=None,
+            ),
+        ])
+
+        response = await loop.process_direct(
+            prompt,
+            session_key="dream:memory-quality",
+            ephemeral=True,
+            tools=store.build_dream_tools(),
+        )
+
+        assert response is not None
+        assert response.content == "Memory consolidated."
+        assert store.read_memory() == consolidated_memory
+        assert store.read_memory().count("Atlas uses PostgreSQL.") == 1
+        assert "Prefers verbose answers" not in store.read_memory()
+        assert "4173" not in store.read_memory()
+        assert "failed login" not in store.read_memory()
+
+        first_request = loop.provider.chat_stream_with_retry.await_args_list[0].kwargs["messages"]
+        system_prompt = str(first_request[0]["content"])
+        request_text = "\n".join(str(message.get("content", "")) for message in first_request)
+        assert "Prefers verbose answers" in system_prompt
+        assert system_prompt.count("Atlas uses PostgreSQL.") == 2
+        assert "[correction] The user now prefers concise answers" in request_text
+        assert "[durable] The Atlas project remains active" in request_text
+        assert "[ephemeral] A temporary test server" in request_text
+        assert "[skip] A one-time failed login" in request_text
+        assert "replace the older conflicting fact in place" in request_text
+        assert "merge duplicates and overlapping sections" in request_text
 
 
 class TestEphemeralHooks:

@@ -1084,7 +1084,7 @@ def test_openai_compat_build_kwargs_max_completion_tokens_by_model_name(
     assert other_key not in kwargs
 
 
-def test_openai_compat_preserves_message_level_reasoning_fields() -> None:
+def test_openai_compat_strips_provider_specific_reasoning_from_history() -> None:
     with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):
         provider = OpenAICompatProvider()
 
@@ -1108,7 +1108,7 @@ def test_openai_compat_preserves_message_level_reasoning_fields() -> None:
     ])
 
     assert sanitized[1]["content"] == "done"
-    assert sanitized[1]["reasoning_content"] == "hidden"
+    assert "reasoning_content" not in sanitized[1]
     assert sanitized[1]["extra_content"] == {"debug": True}
     assert sanitized[1]["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "sig"}}
 

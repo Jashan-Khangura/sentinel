@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import CancelledError
@@ -16,6 +17,12 @@ from nanobot.session.session_handles import (
 )
 
 _T = TypeVar("_T")
+_SEARCH_STOP_WORDS = frozenset({
+    "about", "after", "again", "and", "are", "because", "before", "but",
+    "did", "does", "for", "from", "have", "how", "into", "its", "our",
+    "please", "that", "the", "their", "them", "there", "this", "those",
+    "through", "what", "when", "where", "which", "with", "would", "your",
+})
 
 
 class SessionMessage(TypedDict):
@@ -86,6 +93,25 @@ def _text(value: object) -> str:
     return value.strip()[:160] if isinstance(value, str) else ""
 
 
+def session_search_terms(query: str) -> frozenset[str]:
+    return frozenset(
+        term
+        for term in re.findall(r"[^\W_]+", query.casefold())
+        if len(term) > 2 and term not in _SEARCH_STOP_WORDS
+    )
+
+
+def _matches_query_terms(text: str, needle: str, terms: frozenset[str]) -> bool:
+    folded = text.casefold()
+    if needle and needle in folded:
+        return True
+    if not terms:
+        return False
+    text_terms = set(re.findall(r"[^\W_]+", folded))
+    minimum_matches = (len(terms) + 1) // 2
+    return len(terms & text_terms) >= minimum_matches
+
+
 def _title_rank(title: str, needle: str) -> int | None:
     folded = title.casefold()
     return (
@@ -125,7 +151,7 @@ def _message_text(message: Mapping[str, Any], cancelled: threading.Event | None)
 
 def _matching_messages(
     messages: Iterator[tuple[int, dict[str, Any]]], *, needle: str, limit: int,
-    cancelled: threading.Event | None,
+    cancelled: threading.Event | None, terms: frozenset[str] | None = None,
 ) -> list[SessionMessage]:
     matches: list[SessionMessage] = []
     for index, message in messages:
@@ -135,7 +161,12 @@ def _matching_messages(
             continue
         public = public_history_message(message)
         text = _message_text(public, cancelled)
-        if not text or (needle and needle not in text.casefold()):
+        if not text:
+            continue
+        if terms is None:
+            if needle and needle not in text.casefold():
+                continue
+        elif not _matches_query_terms(text, needle, terms):
             continue
         timestamp = public.get("timestamp")
         matches.append({
@@ -188,6 +219,7 @@ class SessionHistoryReader:
     ) -> tuple[list[_SearchCandidate], list[_SearchMatch]]:
         candidates: list[_SearchCandidate] = []
         needle = query.casefold()
+        terms = session_search_terms(query)
 
         def headers() -> None:
             # Capture ranking and visibility together, then release the snapshot
@@ -202,6 +234,8 @@ class SessionHistoryReader:
                     continue
                 title = _text(row.get("title"))
                 rank = _title_rank(title, needle)
+                if rank is None and _matches_query_terms(title, needle, terms):
+                    rank = 3
                 if rank is None:
                     candidates.append((3, position, key))
                     continue
@@ -301,7 +335,11 @@ class SessionHistoryReader:
                 "title": _text(metadata_title(metadata) if _for_search else metadata.get("title")),
                 "updated_at": updated if isinstance(updated, str) else None,
                 "messages": _matching_messages(
-                    messages, needle=query.casefold(), limit=limit, cancelled=cancelled,
+                    messages,
+                    needle=query.casefold(),
+                    limit=limit,
+                    cancelled=cancelled,
+                    terms=session_search_terms(query) if _for_search else None,
                 ),
             }
 

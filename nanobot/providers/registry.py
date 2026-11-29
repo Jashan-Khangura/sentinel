@@ -143,11 +143,9 @@ class ProviderSpec:
     # this shape.
     extract_thinking_blocks: bool = False
 
-    # Strip ``reasoning_content`` from assistant history messages before
-    # sending. Mistral validates its request schema strictly and 400s on
-    # any extra fields; other providers (DeepSeek) require this key on the
-    # wire to keep thinking-mode history intact.
-    strip_history_reasoning_content: bool = False
+    # Preserve ``reasoning_content`` in assistant history only for providers
+    # whose API requires it to replay reasoning-mode turns (currently DeepSeek).
+    preserve_history_reasoning_content: bool = False
 
     @property
     def label(self) -> str:
@@ -656,6 +654,7 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="openai_compat",
         default_api_base="https://api.deepseek.com",
         thinking_style="thinking_type",
+        preserve_history_reasoning_content=True,
         builtin_models=(
             ProviderModelSpec(
                 id="deepseek-flash",
@@ -816,7 +815,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         ),
         implicit_reasoning_models=("magistral",),
         extract_thinking_blocks=True,
-        strip_history_reasoning_content=True,
     ),
     ProviderSpec(
         name="stepfun",

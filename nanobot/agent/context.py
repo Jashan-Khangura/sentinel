@@ -83,6 +83,7 @@ class ContextBuilder:
         *,
         channel: str | None = None,
         session_summary: SessionSummary | None = None,
+        memory_query: str | None = None,
         workspace: Path | None = None,
         include_memory: bool = True,
     ) -> str:
@@ -107,8 +108,15 @@ class ContextBuilder:
         if include_memory:
             memory = self.memory.read_memory()
             if memory and not self._is_template_content(memory, "memory/MEMORY.md"):
-                parts.append(memory)
-                record_source(self.memory.memory_file, memory)
+                selected_memory = self.memory.select_memory_context(
+                    memory,
+                    query=memory_query,
+                )
+                if selected_memory:
+                    parts.append(selected_memory)
+                    record_source(self.memory.memory_file, selected_memory)
+                else:
+                    record_source(self.memory.memory_file, "", loaded=False)
             elif self.memory.memory_file.is_file():
                 record_source(self.memory.memory_file, "", loaded=False)
 
@@ -274,6 +282,7 @@ class ContextBuilder:
                 system_prompt = self.build_system_prompt(
                     channel=channel,
                     session_summary=transcript.session_summary,
+                    memory_query=transcript.current_message,
                     workspace=root,
                     include_memory=include_memory,
                 )

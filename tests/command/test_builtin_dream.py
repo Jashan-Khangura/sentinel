@@ -26,11 +26,13 @@ class _FakeStore:
         last_dream_cursor: int = 1,
         dream_prompt_result=None,
         content_diff: str = "",
+        output_error: str | None = None,
     ):
         self.git = git
         self._last_dream_cursor = last_dream_cursor
         self._dream_prompt_result = dream_prompt_result
         self._content_diff = content_diff
+        self._output_error = output_error
         self.compact_history_called = False
 
     def get_last_dream_cursor(self) -> int:
@@ -47,6 +49,9 @@ class _FakeStore:
 
     def dream_content_diff(self) -> str:
         return self._content_diff
+
+    def dream_output_validation_error(self) -> str | None:
+        return self._output_error
 
     def compact_history(self) -> None:
         self.compact_history_called = True
@@ -219,6 +224,7 @@ def _build_runnable_dream(
     content_diff: str,
     stop_reason: str = "completed",
     tool_error: bool = False,
+    output_error: str | None = None,
 ) -> tuple[CommandContext, _FakeStore]:
     """Build a /dream ctx whose run is driven by a canned stop reason + diff."""
     msg = InboundMessage(channel="cli", sender_id="u1", chat_id="direct", content="/dream")
@@ -227,6 +233,7 @@ def _build_runnable_dream(
         last_dream_cursor=5,
         dream_prompt_result=("dream prompt", 42),
         content_diff=content_diff,
+        output_error=output_error,
     )
 
     async def process_direct(*args, **kwargs):
@@ -284,6 +291,22 @@ async def test_dream_keeps_cursor_when_incomplete_with_diff(tmp_path) -> None:
     await _run_dream_command(ctx)
     assert store._last_dream_cursor == 5
     assert "did not complete" in ctx.loop.bus.outbound[0].content
+
+
+@pytest.mark.asyncio
+async def test_dream_keeps_cursor_when_output_contains_retention_tag(tmp_path) -> None:
+    ctx, store = _build_runnable_dream(
+        tmp_path,
+        initialized=True,
+        content_diff="memory/MEMORY.md: +1 -0",
+        output_error="memory/MEMORY.md contains unstripped tag [durable]",
+    )
+
+    await _run_dream_command(ctx)
+
+    assert store._last_dream_cursor == 5
+    assert "invalid memory output" in ctx.loop.bus.outbound[0].content
+    assert "memory cursor was not advanced" in ctx.loop.bus.outbound[0].content
 
 
 @pytest.mark.asyncio

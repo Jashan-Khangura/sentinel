@@ -296,6 +296,29 @@ class TestBuildSystemPrompt:
         result = builder.build_system_prompt()
         assert "Be helpful and concise." in result
 
+    def test_oversized_memory_is_selected_for_the_current_query(self, tmp_path):
+        memory_dir = tmp_path / "memory"
+        memory_dir.mkdir()
+        memory = (
+            "# Long-term Memory\n\n"
+            "## Projects\n- Apollo uses Python and PostgreSQL.\n\n"
+            "## Notes\n"
+            + "\n".join(
+                f"- Journal note {index} discusses an unrelated topic."
+                for index in range(300)
+            )
+        )
+        (memory_dir / "MEMORY.md").write_text(memory, encoding="utf-8")
+
+        messages = _builder(tmp_path).build_transcript(
+            TranscriptInput(history=[], current_message="Apollo database"),
+        )
+        prompt = messages[0]["content"]
+
+        assert "Apollo uses Python and PostgreSQL." in prompt
+        assert "Journal note" not in prompt
+        assert "Relevant Long-term Memory Excerpts" in prompt
+
     def test_includes_session_summary(self, tmp_path):
         builder = _builder(tmp_path)
         summary = {

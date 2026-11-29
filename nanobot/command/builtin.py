@@ -420,7 +420,11 @@ async def cmd_dream(ctx: CommandContext) -> OutboundMessage:
             # The real file delta grounds the audit record; normal completion
             # decides whether this history batch has finished processing.
             diff_body = store.dream_content_diff()
-            completed = MemoryStore.dream_run_completed(resp)
+            output_error = store.dream_output_validation_error()
+            completed = MemoryStore.dream_run_completed(
+                resp,
+                output_error=output_error,
+            )
             if completed:
                 store.set_last_dream_cursor(last_cursor)
                 if diff_body:
@@ -428,7 +432,10 @@ async def cmd_dream(ctx: CommandContext) -> OutboundMessage:
                 else:
                     content = f"Dream completed in {elapsed:.1f}s; no memory changes."
             else:
-                reason = MemoryStore.dream_incompletion_reason(resp)
+                reason = MemoryStore.dream_incompletion_reason(
+                    resp,
+                    output_error=output_error,
+                )
                 content = (
                     f"Dream did not complete after {elapsed:.1f}s ({reason}); "
                     "memory cursor was not advanced."

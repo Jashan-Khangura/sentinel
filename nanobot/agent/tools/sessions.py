@@ -10,7 +10,7 @@ from urllib.parse import quote
 from nanobot.agent.tools.base import Tool, ToolResult, tool_parameters
 from nanobot.agent.tools.context import ToolContext, current_request_session_key
 from nanobot.agent.tools.schema import StringSchema, tool_parameters_schema
-from nanobot.session.history import SessionHistoryReader
+from nanobot.session.history import SessionHistoryReader, session_search_terms
 from nanobot.session.manager import SessionManager
 from nanobot.session.session_handles import (
     SessionHandleResolver,
@@ -35,7 +35,16 @@ def _excerpt(text: str, needle: str, limit: int) -> str:
     compact = " ".join(text.split())
     if len(compact) <= limit:
         return compact
-    index = compact.casefold().find(needle)
+    folded = compact.casefold()
+    index = folded.find(needle)
+    if index < 0:
+        terms = session_search_terms(needle)
+        positions = [
+            position
+            for term in terms
+            if (position := folded.find(term)) >= 0
+        ]
+        index = min(positions, default=-1)
     if index < 0:
         return compact[: limit - 1].rstrip() + "…"
     start = max(0, index - limit // 3)
@@ -71,7 +80,7 @@ class _SessionTool(Tool):
 @tool_parameters(
     tool_parameters_schema(
         query=StringSchema(
-            "Text to find in persisted session titles or visible user and assistant messages.",
+            "Phrase or distinctive keywords to find in persisted session titles or visible messages.",
             min_length=1,
             max_length=500,
         ),
@@ -88,7 +97,9 @@ class SearchSessionsTool(_SessionTool):
     @property
     def description(self) -> str:
         return (
-            "Search other persisted conversations by title or visible message text. Use when "
+            "Search other persisted conversations by title or visible message text using an exact "
+            "phrase or overlapping distinctive keywords. Use a few specific terms when an exact "
+            "phrase may not appear. Use when "
             "past discussion is relevant or to find the target of a user-requested session "
             "message. Results include @handles for read_session and send_session_message "
             "when available, plus bounded excerpts. When citing a result, link its title to the exact "

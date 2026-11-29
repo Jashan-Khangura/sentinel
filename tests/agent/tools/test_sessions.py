@@ -13,7 +13,7 @@ from nanobot.agent.tools.context import RequestContext, request_context
 from nanobot.agent.tools.loader import ToolLoader
 from nanobot.agent.tools.registry import ToolRegistry
 from nanobot.agent.tools.session_messages import SendSessionMessageTool
-from nanobot.agent.tools.sessions import ReadSessionTool, SearchSessionsTool
+from nanobot.agent.tools.sessions import ReadSessionTool, SearchSessionsTool, _excerpt
 from nanobot.bus.queue import MessageBus
 from nanobot.runtime_context import RuntimeContextBlock, append_runtime_context
 from nanobot.sdk.clients import SessionClient
@@ -59,6 +59,18 @@ def _webui_request(
         chat_id=session_key.removeprefix("websocket:"),
         session_key=session_key,
     ))
+
+
+def test_search_excerpt_centers_on_keyword_matches():
+    text = (
+        "opening context. "
+        + "unrelated detail " * 30
+        + "PostgreSQL provider fallback is disabled."
+    )
+
+    excerpt = _excerpt(text, "PostgreSQL outage fallback", 80)
+
+    assert "PostgreSQL" in excerpt
 
 
 def test_session_tools_are_discovered() -> None:
@@ -153,6 +165,33 @@ async def test_search_sessions_ranks_titles_before_message_matches(manager):
     ]
     assert rows[0]["session_ref"] == "#session/websocket%3Atitle"
     assert rows[1]["excerpts"][0]["content"] == "The pricing model is BYOK."
+
+
+@pytest.mark.asyncio
+async def test_search_sessions_matches_distinctive_keywords(manager):
+    _save_session(
+        manager,
+        "websocket:provider-decision",
+        title="Operations notes",
+        messages=[{
+            "role": "assistant",
+            "content": "For provider outages, the PostgreSQL fallback is disabled.",
+        }],
+    )
+
+    with _webui_request():
+        result = _decode(
+            await SearchSessionsTool(manager).execute(
+                query="PostgreSQL provider fallback",
+            )
+        )
+
+    rows = result["results"]
+    assert isinstance(rows, list)
+    assert [row["session_key"] for row in rows] == ["websocket:provider-decision"]
+    assert rows[0]["excerpts"][0]["content"] == (
+        "For provider outages, the PostgreSQL fallback is disabled."
+    )
 
 
 @pytest.mark.asyncio

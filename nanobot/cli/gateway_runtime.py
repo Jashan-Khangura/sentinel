@@ -641,7 +641,11 @@ def _run_claimed_gateway(
                 # The real file delta grounds the audit record; normal completion
                 # decides whether this history batch has finished processing.
                 diff_body = store.dream_content_diff()
-                completed = MemoryStore.dream_run_completed(resp)
+                output_error = store.dream_output_validation_error()
+                completed = MemoryStore.dream_run_completed(
+                    resp,
+                    output_error=output_error,
+                )
                 if completed:
                     store.set_last_dream_cursor(last_cursor)
                     if diff_body:
@@ -658,7 +662,10 @@ def _run_claimed_gateway(
                 else:
                     logger.warning(
                         "Dream cron job did not complete ({}); cursor remains at {}",
-                        MemoryStore.dream_incompletion_reason(resp),
+                        MemoryStore.dream_incompletion_reason(
+                            resp,
+                            output_error=output_error,
+                        ),
                         store.get_last_dream_cursor(),
                     )
             except Exception:

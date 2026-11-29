@@ -31,6 +31,7 @@ from nanobot.utils.helpers import (
     build_assistant_message,
     content_with_media_breadcrumbs,
     ensure_dir,
+    estimate_message_tokens,
     estimate_prompt_tokens_chain,
     strip_think,
     truncate_text,
@@ -49,6 +50,15 @@ if TYPE_CHECKING:
     from nanobot.utils.llm_runtime import LLMRuntime
 
 
+_MEMORY_CONTEXT_TOKEN_BUDGET = 1024
+_MEMORY_QUERY_STOP_WORDS = frozenset({
+    "about", "after", "again", "and", "are", "because", "before", "but",
+    "for", "from", "have", "how", "into", "its", "our", "please", "that",
+    "the", "their", "them", "there", "this", "those", "through", "what",
+    "when", "where", "which", "with", "would", "your",
+})
+
+
 class MemoryStore:
     """Pure file I/O for memory files: MEMORY.md, history.jsonl, SOUL.md, USER.md."""
 
@@ -61,6 +71,10 @@ class MemoryStore:
     _LEGACY_TIMESTAMP_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]\s*")
     _LEGACY_RAW_MESSAGE_RE = re.compile(
         r"^\[\d{4}-\d{2}-\d{2}[^\]]*\]\s+[A-Z][A-Z0-9_]*(?:\s+\[tools:\s*[^\]]+\])?:"
+    )
+    _DREAM_ATTRIBUTE_TAG_RE = re.compile(
+        r"\[\s*(?:skip|correction|permanent|durable|ephemeral)\s*\]",
+        re.IGNORECASE,
     )
 
     def __init__(self, workspace: Path, max_history_entries: int = _DEFAULT_MAX_HISTORY):
@@ -242,6 +256,92 @@ class MemoryStore:
         """Return long-term memory formatted for context injection."""
         long_term = self.read_memory()
         return f"## Long-term Memory\n{long_term}" if long_term else ""
+
+    @staticmethod
+    def select_memory_context(
+        memory: str,
+        *,
+        query: str | None,
+        max_tokens: int = _MEMORY_CONTEXT_TOKEN_BUDGET,
+    ) -> str:
+        """Bound oversized long-term memory, preferring complete keyword matches."""
+        if not memory.strip() or max_tokens <= 0:
+            return ""
+        if estimate_message_tokens({"role": "system", "content": memory}) <= max_tokens:
+            return memory
+
+        chunks = MemoryStore._memory_context_chunks(memory)
+        query_terms = {
+            term
+            for term in re.findall(r"[^\W_]+", (query or "").casefold())
+            if len(term) > 2 and term not in _MEMORY_QUERY_STOP_WORDS
+        }
+        ranked: list[tuple[int, int, str]] = []
+        for index, chunk in enumerate(chunks):
+            chunk_terms = set(re.findall(r"[^\W_]+", chunk.casefold()))
+            matches = len(query_terms & chunk_terms)
+            if query_terms and matches == 0:
+                continue
+            ranked.append((matches, index, chunk))
+
+        heading = "## Relevant Long-term Memory Excerpts\n\n"
+        remaining_tokens = max_tokens - estimate_message_tokens({
+            "role": "system",
+            "content": heading,
+        })
+        selected: list[tuple[int, int, str]] = []
+        for _score, index, chunk in sorted(ranked, key=lambda item: (-item[0], item[1])):
+            chunk_tokens = estimate_message_tokens({"role": "system", "content": chunk})
+            if chunk_tokens <= remaining_tokens:
+                selected.append((_score, index, chunk))
+                remaining_tokens -= chunk_tokens
+
+        if not selected:
+            return ""
+        while selected:
+            selected_by_order = sorted(selected, key=lambda item: item[1])
+            result = heading + "\n\n".join(
+                chunk for _, _, chunk in selected_by_order
+            )
+            if estimate_message_tokens({"role": "system", "content": result}) <= max_tokens:
+                return result
+            selected.remove(min(selected, key=lambda item: (item[0], -item[1])))
+        return ""
+
+    @staticmethod
+    def _memory_context_chunks(memory: str) -> list[str]:
+        chunks: list[str] = []
+        headings: list[tuple[int, str]] = []
+        current: list[str] = []
+
+        def flush() -> None:
+            if not current:
+                return
+            body = "\n".join(current).strip()
+            if body:
+                chunks.append("\n".join([*(title for _, title in headings), body]))
+            current.clear()
+
+        for line in memory.splitlines():
+            heading = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
+            if heading:
+                flush()
+                level = len(heading.group(1))
+                title = heading.group(2)
+                while headings and headings[-1][0] >= level:
+                    headings.pop()
+                if level == 1 and title.casefold() == "long-term memory":
+                    continue
+                headings.append((level, line.strip()))
+            elif not line.strip() or line.strip() == "---":
+                flush()
+            elif re.match(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)", line):
+                flush()
+                current.append(line.strip())
+            else:
+                current.append(line.rstrip())
+        flush()
+        return chunks
 
 
     def _normalize_history_entry(
@@ -581,18 +681,35 @@ class MemoryStore:
     @staticmethod
     def dream_run_completed(
         resp: object | None,
+        *,
+        output_error: str | None = None,
     ) -> bool:
-        """Return True when the Dream agent reached a normal terminal response."""
+        """Return True when Dream completed and its durable output passed validation."""
+        if output_error is not None:
+            return False
         metadata = getattr(resp, "metadata", None)
         if not isinstance(metadata, dict):
             return False
         return cast(dict[str, Any], metadata).get("_stop_reason") == "completed"
 
+    def dream_output_validation_error(self) -> str | None:
+        """Return an error when a Dream retention tag leaked into durable memory."""
+        for relative_path in self._DREAM_CONTENT_PATHS:
+            content = self.read_file(self.workspace / relative_path)
+            match = self._DREAM_ATTRIBUTE_TAG_RE.search(content)
+            if match:
+                return f"{relative_path} contains unstripped tag {match.group(0)}"
+        return None
+
     @staticmethod
     def dream_incompletion_reason(
         resp: object | None,
+        *,
+        output_error: str | None = None,
     ) -> str:
         """Human-readable explanation of why a Dream run cannot advance."""
+        if output_error is not None:
+            return f"invalid memory output: {output_error}"
         metadata = getattr(resp, "metadata", None)
         if isinstance(metadata, dict):
             stop_reason = cast(dict[str, Any], metadata).get("_stop_reason", "unknown")

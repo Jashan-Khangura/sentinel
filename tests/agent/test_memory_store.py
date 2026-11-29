@@ -44,6 +44,42 @@ class TestMemoryStoreBasicIO:
         assert "important fact" in ctx
 
 
+class TestMemoryContextSelection:
+    def test_small_memory_is_preserved(self):
+        memory = "# Long-term Memory\n\n## Preferences\n- Prefers concise answers.\n"
+
+        assert MemoryStore.select_memory_context(memory, query="coding") == memory
+
+    def test_oversized_memory_selects_matching_complete_facts_within_budget(
+        self,
+        monkeypatch,
+    ):
+        monkeypatch.setattr(
+            "nanobot.agent.memory.estimate_message_tokens",
+            lambda message: len(message["content"].split()),
+        )
+        memory = (
+            "# Long-term Memory\n\n"
+            "## Projects\n- Apollo deployment uses Python and PostgreSQL.\n\n"
+            "## Interests\n- Enjoys hiking and cycling.\n\n"
+            + "\n".join(
+                f"- Journal note {index} discusses an unrelated topic."
+                for index in range(20)
+            )
+        )
+
+        selected = MemoryStore.select_memory_context(
+            memory,
+            query="Apollo deployment",
+            max_tokens=20,
+        )
+
+        assert "Apollo deployment uses Python and PostgreSQL." in selected
+        assert "hiking and cycling" not in selected
+        assert "Journal note" not in selected
+        assert len(selected.split()) <= 20
+
+
 class TestHistoryWithCursor:
     def test_append_history_returns_cursor(self, store):
         cursor = store.append_history("event 1")

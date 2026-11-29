@@ -3,6 +3,7 @@ from unittest.mock import patch
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
 
 from nanobot.providers.openai_compat_provider import OpenAICompatProvider
+from nanobot.providers.registry import find_by_name
 from nanobot.utils.helpers import build_assistant_message
 
 
@@ -93,7 +94,7 @@ def test_parse_sdk_reasoning_content_empty_string_preserved() -> None:
 
 def test_tool_call_history_preserves_empty_reasoning_content_after_sanitize() -> None:
     with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):
-        provider = OpenAICompatProvider()
+        provider = OpenAICompatProvider(spec=find_by_name("deepseek"))
 
     response = {
         "choices": [{

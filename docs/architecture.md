@@ -177,9 +177,9 @@ Runtime code distinguishes the configured agent workspace from the effective pro
 
 ## Memory and Sessions
 
-Session history is the near-term conversation replay. Memory is the longer-term workspace state.
+Session history is the near-term conversation replay. Memory is the longer-term workspace state. Each request keeps the active session's existing chronological history and summary behavior; when `MEMORY.md` exceeds the 1,024-token estimated memory budget, context construction selects complete keyword-matching Markdown facts for the current request, without a vector database. This lexical selector is an initial bounded retrieval step, not semantic search.
 
-`nanobot/session/history.py` reads full persisted model history for `search_sessions` and `read_session`, including messages before summary checkpoints. Tool results contain public user and assistant text with indexes into the original session messages. Display facts are stored separately from those messages in the same SQLite database; they never become provider context or session-tool history.
+`nanobot/session/history.py` reads full persisted model history for `search_sessions` and `read_session`, including messages before summary checkpoints. `search_sessions` is on-demand and matches exact phrases or overlapping distinctive keywords; it returns bounded public excerpts, while `read_session` keeps its literal-substring filter. Tool results contain public user and assistant text with indexes into the original session messages. Display facts are stored separately from those messages in the same SQLite database; they never become provider context or session-tool history.
 
 `SessionState` owns both logical histories. `history_entries` stores transport-neutral inputs, completed answer/reasoning segments, activity, historical file diffs, response sources, and completion statistics/outcomes; `history_turns` and `history_heads` provide bounded paging and revision/sidebar projections. WebUI converts these facts into its existing transcript protocol inside an owner-managed read snapshot. Delta frames remain transient. A turn may commit facts as it progresses; this is not a transaction held across a model request or network delivery.
 
@@ -196,7 +196,7 @@ Every append carries the generation admitted before execution, including the dis
 | Consolidation source history | `<workspace>/memory/history.jsonl` |
 | Bootstrap identity files | `<workspace>/SOUL.md`, `<workspace>/USER.md`, templates under `nanobot/templates/` |
 
-Dream is implemented in `nanobot/agent/memory.py` and scheduled by the runtime when enabled.
+Dream is implemented in `nanobot/agent/memory.py` and scheduled by the runtime when enabled. It is still model-guided; a completed batch advances its cursor only if canonical memory files contain no unstripped retention tags. This output check does not guarantee semantic accuracy.
 
 ## Security Boundaries
 

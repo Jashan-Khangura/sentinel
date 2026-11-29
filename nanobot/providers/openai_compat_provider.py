@@ -641,11 +641,11 @@ class OpenAICompatProvider(LLMProvider):
             metadata = self._spec.model_metadata(model or self.default_model)
             force_string_content = metadata is None or "image" not in metadata.input_modalities
         normalize_tool_ids = self._should_normalize_tool_call_ids()
-        strip_reasoning = bool(
+        preserve_reasoning = bool(
             self._spec
-            and getattr(self._spec, "strip_history_reasoning_content", False)
+            and getattr(self._spec, "preserve_history_reasoning_content", False)
         )
-        if strip_reasoning:
+        if not preserve_reasoning:
             for msg in sanitized:
                 msg.pop("reasoning_content", None)
         if self._spec and self._spec.name == "gemini":
