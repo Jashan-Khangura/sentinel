@@ -1,11 +1,11 @@
 ---
 name: nanobot-document
-description: "Answer nanobot usage, configuration, and troubleshooting questions from its bundled documentation."
+description: "Answer Sentinel usage, configuration, and troubleshooting questions from its bundled documentation."
 ---
 
-# nanobot Documentation
+# Sentinel Documentation
 
-Use the documentation in `references/` beside this skill. It ships with the installed version of nanobot. Load only the material needed for the user's question.
+Use the documentation in `references/` beside this skill. It ships with the installed version of Sentinel. Load only the material needed for the user's question.
 
 | Topic | Entry point |
 |---|---|
@@ -20,4 +20,4 @@ Use the documentation in `references/` beside this skill. It ships with the inst
 
 Prefer documented WebUI steps when the setting has a graphical control, unless headless or config-file setup is requested. Configuration examples are partial snippets to merge unless stated otherwise.
 
-Bundled docs match this installation's source and may be newer than the stable release. For latest-release questions or missing bundled docs, consult the [published documentation](https://nanobot.wiki/docs/latest/getting-started/nanobot-overview) and make any version mismatch explicit. Links leaving `references/` refer to repository files that may not be bundled.
+Bundled docs match this installation's source and may be newer than the stable release. For upstream Nanobot release questions or topics missing from the bundled docs, consult the [published Nanobot documentation](https://nanobot.wiki/docs/latest/getting-started/nanobot-overview) and make any version mismatch explicit. Links leaving `references/` refer to repository files that may not be bundled.

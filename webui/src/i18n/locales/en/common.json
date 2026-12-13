@@ -308,11 +308,11 @@
       "completed": "Restart completed in {{seconds}}s."
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "nanobot web UI — chat with your nanobot workspace."
+      "description": "Sentinel — your personal AI assistant."
     },
     "pairing": {
       "haveCode": "Already received a code?",
@@ -2024,6 +2024,7 @@
       },
       "chooseAI": "Choose model",
       "switchModel": "Switch model",
+      "reasoningSaveFailed": "Could not save reasoning level.",
       "manageModels": "Manage presets",
       "fallbackNotice": "This response used a fallback model: {{model}}.",
       "checkModelSettings": "Check model settings",

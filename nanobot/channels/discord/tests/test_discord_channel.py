@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from loguru import logger
 
 pytest.importorskip("discord")
 import discord
@@ -275,6 +277,29 @@ async def test_start_handles_client_start_failure(monkeypatch) -> None:
     assert _FakeDiscordClient.instances[0].closed is True
 
     _FakeDiscordClient.start_error = None
+
+
+@pytest.mark.asyncio
+async def test_start_failure_log_does_not_expose_bot_token(monkeypatch) -> None:
+    token = "discord-bot-secret"
+    channel = DiscordChannel(
+        DiscordConfig(enabled=True, token=token, allow_from=["*"]),
+        MessageBus(),
+    )
+    _FakeDiscordClient.instances.clear()
+    _FakeDiscordClient.start_error = RuntimeError("connect failed")
+    monkeypatch.setattr("nanobot.channels.discord.runtime.DiscordBotClient", _FakeDiscordClient)
+    output = StringIO()
+    sink_id = logger.add(output, format="{message} {exception}", diagnose=True, backtrace=True)
+
+    try:
+        await channel.start()
+    finally:
+        logger.remove(sink_id)
+        _FakeDiscordClient.start_error = None
+
+    assert token not in output.getvalue()
+    assert "connect failed" in output.getvalue()
 
 
 @pytest.mark.asyncio

@@ -232,6 +232,9 @@ interface ThreadComposerProps {
   modelPreset?: string | null;
   modelPresets?: ModelPresetOption[];
   onModelPresetChange?: (name: string) => void;
+  reasoningEffort?: string | null;
+  reasoningEfforts?: string[];
+  onReasoningEffortChange?: (effort: string | null) => Promise<void> | void;
   modelProvider?: string | null;
   modelProviderLabel?: string | null;
   modelNeedsSetup?: boolean;
@@ -560,6 +563,9 @@ export function ThreadComposer({
   modelPreset = null,
   modelPresets = [],
   onModelPresetChange,
+  reasoningEffort = null,
+  reasoningEfforts = [],
+  onReasoningEffortChange,
   modelProvider = null,
   modelProviderLabel = null,
   modelNeedsSetup = false,
@@ -617,6 +623,7 @@ export function ThreadComposer({
   } | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [sendPending, setSendPending] = useState(false);
+  const [reasoningSaveError, setReasoningSaveError] = useState(false);
   const [pathInspection, setPathInspection] = useState<{
     generation: number; scope: string; range: PastedPathRange; attachment?: LocalAttachment;
   } | null>(null);
@@ -1999,6 +2006,29 @@ export function ThreadComposer({
       onClick={modelNeedsSetup ? onModelBadgeClick : undefined}
     />
   ) : null;
+  const reasoningControl = reasoningEfforts.length > 0 && !voiceRecorder.isRecording ? (
+    <div className="flex flex-col items-end">
+      <select
+        aria-label={t("settings.models.reasoningEffort", { defaultValue: "Reasoning effort" })}
+        className="h-8 max-w-28 rounded-lg border border-border/70 bg-background px-2 text-xs text-muted-foreground"
+        disabled={interactionDisabled || sendPending}
+        value={reasoningEffort ?? ""}
+        onChange={(event) => {
+          setReasoningSaveError(false);
+          void Promise.resolve(onReasoningEffortChange?.(event.target.value || null))
+            .catch(() => setReasoningSaveError(true));
+        }}
+      >
+        <option value="">{t("settings.values.default", { defaultValue: "Default" })}</option>
+        {reasoningEfforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+      </select>
+      {reasoningSaveError ? (
+        <span role="alert" className="text-[11px] text-destructive">
+          {t("thread.composer.reasoningSaveFailed")}
+        </span>
+      ) : null}
+    </div>
+  ) : null;
   const usageInMeta = mobileWorkspaceControls || compactControls;
   const usageControl = !voiceRecorder.isRecording
     ? renderContextUsage?.({ showLabel: usageInMeta, compactLabel: mobileWorkspaceControls }) : null;
@@ -2290,6 +2320,7 @@ export function ThreadComposer({
               isHero ? "gap-1.5" : "gap-2",
             )}
           >
+            {reasoningControl}
             {modelControl}
             {!usageInMeta ? usageControl : null}
             <TooltipProvider>

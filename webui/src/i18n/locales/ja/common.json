@@ -308,11 +308,11 @@
       "completed": "{{seconds}} 秒で再起動が完了しました。"
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "nanobot Web UI — nanobot ワークスペースと会話します。"
+      "description": "Sentinel — あなた専用の AI アシスタント。"
     },
     "pairing": {
       "haveCode": "コードを受け取りましたか？",
@@ -1842,6 +1842,7 @@
       },
       "chooseAI": "モデルを選択",
       "switchModel": "モデルを切り替え",
+      "reasoningSaveFailed": "推論レベルを保存できませんでした。",
       "manageModels": "プリセット管理",
       "fallbackNotice": "この応答では代替モデルを使用しました：{{model}}。",
       "checkModelSettings": "モデル設定を確認",

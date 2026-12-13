@@ -308,11 +308,11 @@
       "completed": "Reinício concluído em {{seconds}}s."
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "Interface web do nanobot — converse com o seu espaço de trabalho do nanobot."
+      "description": "Sentinel — seu assistente pessoal de IA."
     },
     "pairing": {
       "haveCode": "Já recebeu um código?",
@@ -1844,6 +1844,7 @@
       },
       "chooseAI": "Escolher modelo",
       "switchModel": "Trocar modelo",
+      "reasoningSaveFailed": "Não foi possível salvar o nível de raciocínio.",
       "manageModels": "Gerenciar presets",
       "fallbackNotice": "Esta resposta usou um modelo alternativo: {{model}}.",
       "checkModelSettings": "Verificar configurações do modelo",

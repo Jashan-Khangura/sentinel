@@ -40,6 +40,13 @@ MAX_MESSAGE_LEN = 2000  # Discord message character limit
 TYPING_INTERVAL_S = 8
 
 
+def _redact_startup_error(exc: Exception, token: str) -> str:
+    detail = str(exc)
+    if token:
+        detail = detail.replace(token, "[REDACTED]")
+    return f"{type(exc).__name__}: {detail}"
+
+
 @dataclass
 class _StreamBuf:
     """Per-chat streaming accumulator for progressive Discord message edits."""
@@ -480,8 +487,11 @@ class DiscordChannel(BaseChannel):
                 intents=intents,
                 proxy=self._proxy,
             )
-        except Exception:
-            self.logger.exception("Failed to initialize client")
+        except Exception as exc:
+            self.logger.error(
+                "Failed to initialize Discord client: {}",
+                _redact_startup_error(exc, self.config.token),
+            )
             self._client = None
             self._running = False
             return
@@ -493,8 +503,11 @@ class DiscordChannel(BaseChannel):
             await self._client.start(self.config.token)
         except asyncio.CancelledError:
             raise
-        except Exception:
-            self.logger.exception("client startup failed")
+        except Exception as exc:
+            self.logger.error(
+                "Discord client startup failed: {}",
+                _redact_startup_error(exc, self.config.token),
+            )
         finally:
             self._running = False
             await self._reset_runtime_state()

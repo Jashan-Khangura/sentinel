@@ -984,13 +984,11 @@ class OpenAICompatProvider(LLMProvider):
         # thinking mode rejects history otherwise (#3554, #3584); "" reads
         # as "no thinking that turn". DeepSeek Flash/V4/reasoner reason natively,
         # so backfill even without explicit reasoning_effort.
-        explicit_thinking = (
+        explicit_deepseek_thinking = (
             reasoning_effort is not None
             and semantic_effort not in ("none", "minimal")
-            and (
-                (spec and spec.thinking_style)
-                or _model_thinking_style(model_name)
-            )
+            and spec is not None
+            and spec.name == "deepseek"
         )
         implicit_deepseek_thinking = (
             spec is not None
@@ -1001,7 +999,7 @@ class OpenAICompatProvider(LLMProvider):
                 or any(t in model_name.lower() for t in ("deepseek-v4", "deepseek-reasoner"))
             )
         )
-        if explicit_thinking or implicit_deepseek_thinking:
+        if explicit_deepseek_thinking or implicit_deepseek_thinking:
             for msg in kwargs["messages"]:
                 if msg.get("role") == "assistant" and "reasoning_content" not in msg:
                     msg["reasoning_content"] = ""

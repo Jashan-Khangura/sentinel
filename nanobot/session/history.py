@@ -149,36 +149,78 @@ def _message_text(message: Mapping[str, Any], cancelled: threading.Event | None)
     return "\n".join(parts).strip()
 
 
+def _visible_message(
+    index: int, message: dict[str, Any], cancelled: threading.Event | None,
+) -> SessionMessage | None:
+    _check_cancelled(cancelled)
+    role = message.get("role")
+    if role not in {"user", "assistant"} or message.get("_command") or is_hidden_history_message(message):
+        return None
+    public = public_history_message(message)
+    text = _message_text(public, cancelled)
+    if not text:
+        return None
+    timestamp = public.get("timestamp")
+    return {
+        "message_index": index,
+        "role": cast(str, role),
+        "timestamp": timestamp if isinstance(timestamp, (str, int)) else None,
+        "content": text,
+    }
+
+
 def _matching_messages(
     messages: Iterator[tuple[int, dict[str, Any]]], *, needle: str, limit: int,
     cancelled: threading.Event | None, terms: frozenset[str] | None = None,
 ) -> list[SessionMessage]:
     matches: list[SessionMessage] = []
     for index, message in messages:
-        _check_cancelled(cancelled)
-        role = message.get("role")
-        if role not in {"user", "assistant"} or message.get("_command") or is_hidden_history_message(message):
+        visible = _visible_message(index, message, cancelled)
+        if visible is None:
             continue
-        public = public_history_message(message)
-        text = _message_text(public, cancelled)
-        if not text:
-            continue
+        text = visible["content"]
         if terms is None:
             if needle and needle not in text.casefold():
                 continue
         elif not _matches_query_terms(text, needle, terms):
             continue
-        timestamp = public.get("timestamp")
-        matches.append({
-            "message_index": index,
-            "role": cast(str, role),
-            "timestamp": timestamp if isinstance(timestamp, (str, int)) else None,
-            "content": text,
-        })
+        matches.append(visible)
         if len(matches) == limit:
             break
     matches.reverse()
     return matches
+
+
+def _contextual_messages(
+    messages: Iterator[tuple[int, dict[str, Any]]], *, target_index: int, limit: int,
+    cancelled: threading.Event | None,
+) -> list[SessionMessage]:
+    newer: list[SessionMessage] = []
+    for index, message in messages:
+        visible = _visible_message(index, message, cancelled)
+        if visible is None:
+            continue
+        if index == target_index:
+            context_limit = limit - 1
+            preferred_newer = min(context_limit - context_limit // 2, len(newer))
+            older_limit = context_limit - preferred_newer
+            older: list[SessionMessage] = []
+            if older_limit:
+                for older_index, older_message in messages:
+                    older_visible = _visible_message(older_index, older_message, cancelled)
+                    if older_visible is None:
+                        continue
+                    older.append(older_visible)
+                    if len(older) == older_limit:
+                        break
+            if len(older) + preferred_newer < context_limit:
+                preferred_newer = min(len(newer), context_limit - len(older))
+            selected_newer = list(reversed(newer[-preferred_newer:])) if preferred_newer else []
+            return list(reversed(older)) + [visible] + selected_newer
+        newer.append(visible)
+        if len(newer) >= limit:
+            del newer[0]
+    return []
 
 
 _SearchCandidate = tuple[int, int, str | SessionMatch]
@@ -302,10 +344,11 @@ class SessionHistoryReader:
 
     async def aread(
         self, session_key: str, *, query: str, limit: int,
-        exclude_session_key: str | None = None,
+        exclude_session_key: str | None = None, around_message_index: int | None = None,
     ) -> SessionMatch | None:
         return await _run_cancellable(lambda cancelled: self.read(
-            session_key, query=query, limit=limit, exclude_session_key=exclude_session_key, cancelled=cancelled,
+            session_key, query=query, limit=limit, exclude_session_key=exclude_session_key,
+            cancelled=cancelled, around_message_index=around_message_index,
         ))
 
     def read(
@@ -317,6 +360,7 @@ class SessionHistoryReader:
         exclude_session_key: str | None = None,
         cancelled: threading.Event | None = None,
         _for_search: bool = False,
+        around_message_index: int | None = None,
     ) -> SessionMatch | None:
         if session_key == exclude_session_key:
             return None
@@ -334,12 +378,18 @@ class SessionHistoryReader:
                 "generation": payload["generation"],
                 "title": _text(metadata_title(metadata) if _for_search else metadata.get("title")),
                 "updated_at": updated if isinstance(updated, str) else None,
-                "messages": _matching_messages(
-                    messages,
-                    needle=query.casefold(),
-                    limit=limit,
-                    cancelled=cancelled,
-                    terms=session_search_terms(query) if _for_search else None,
+                "messages": (
+                    _contextual_messages(
+                        messages, target_index=around_message_index, limit=limit, cancelled=cancelled,
+                    )
+                    if around_message_index is not None
+                    else _matching_messages(
+                        messages,
+                        needle=query.casefold(),
+                        limit=limit,
+                        cancelled=cancelled,
+                        terms=session_search_terms(query) if _for_search else None,
+                    )
                 ),
             }
 

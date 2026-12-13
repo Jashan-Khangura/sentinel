@@ -308,11 +308,11 @@
       "completed": "Khởi động lại hoàn tất sau {{seconds}} giây."
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "Giao diện web nanobot — trò chuyện với không gian làm việc nanobot của bạn."
+      "description": "Sentinel — trợ lý AI cá nhân của bạn."
     },
     "pairing": {
       "haveCode": "Bạn đã nhận được mã?",
@@ -1842,6 +1842,7 @@
       },
       "chooseAI": "Chọn mô hình",
       "switchModel": "Đổi mô hình",
+      "reasoningSaveFailed": "Không thể lưu mức suy luận.",
       "manageModels": "Quản lý bộ thiết lập",
       "fallbackNotice": "Phản hồi này đã sử dụng mô hình dự phòng: {{model}}.",
       "checkModelSettings": "Kiểm tra cài đặt mô hình",

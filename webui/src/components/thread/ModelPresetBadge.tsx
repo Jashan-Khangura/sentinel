@@ -83,6 +83,7 @@ export interface ModelPresetOption {
   name: string;
   contextWindowTokens?: number;
   reasoningEffort?: string | null;
+  chatReasoningEfforts?: string[];
   model?: string | null;
   provider?: string | null;
 }

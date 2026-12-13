@@ -29,7 +29,7 @@ Concrete scenarios showing when and how to use the my tool effectively.
 ### "Which project can you access?"
 ```
 → my(action="check", key="workspace_sandbox.workspace_root")
-  → workspace_sandbox.workspace_root: '/projects/nanobot'
+  → workspace_sandbox.workspace_root: '/projects/sentinel'
 → my(action="check", key="workspace_sandbox.restrict_to_workspace")
   → workspace_sandbox.restrict_to_workspace: True
 ```

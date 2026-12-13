@@ -4,6 +4,34 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("index.html", () => {
+  it("uses Sentinel branding for the Web UI and install metadata", () => {
+    const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
+    const manifest = JSON.parse(
+      readFileSync(resolve(process.cwd(), "public/manifest.json"), "utf8"),
+    ) as {
+      name?: string;
+      short_name?: string;
+      description?: string;
+      icons?: Array<{ src: string }>;
+    };
+    const document = new DOMParser().parseFromString(html, "text/html");
+
+    expect(document.title).toBe("Sentinel");
+    expect(document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]')?.content)
+      .toBe("Sentinel");
+    expect(document.querySelector<HTMLMetaElement>('meta[name="description"]')?.content)
+      .toBe("Sentinel — your personal AI assistant.");
+    expect(manifest.name).toBe("Sentinel");
+    expect(manifest.short_name).toBe("Sentinel");
+    expect(manifest.description).toBe("Your personal AI assistant");
+    expect(manifest.icons?.map(({ src }) => src)).toEqual([
+      "/brand/nanobot_apple_touch.png",
+      "/brand/nanobot_icon_192.png",
+      "/brand/nanobot_icon_512.png",
+      "/brand/nanobot_icon_maskable.png",
+    ]);
+  });
+
   it("keeps browser zoom available", () => {
     const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
     const viewport = html.match(/<meta\s+name="viewport"\s+content="([^"]+)"/i)?.[1];

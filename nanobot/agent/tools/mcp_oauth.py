@@ -41,9 +41,9 @@ _STORE_VERSION = 1
 _STORE_LOCK_TIMEOUT_S = 15
 _REFRESH_LOCK_TIMEOUT_S = 60
 _DEFAULT_REDIRECT_URI = f"http://127.0.0.1{MCP_OAUTH_CALLBACK_PATH}"
-_CLIENT_URI = AnyHttpUrl("https://github.com/HKUDS/nanobot")
+_CLIENT_URI = AnyHttpUrl("https://github.com/Jashan-Khangura/sentinel")
 _LOGO_URI = AnyHttpUrl(
-    "https://raw.githubusercontent.com/HKUDS/nanobot/main/"
+    "https://raw.githubusercontent.com/Jashan-Khangura/sentinel/main/"
     "webui/public/brand/nanobot_apple_touch.png"
 )
 

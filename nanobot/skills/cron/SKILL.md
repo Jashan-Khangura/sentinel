@@ -5,7 +5,7 @@ description: Schedule reminders and recurring tasks.
 
 # Cron
 
-Use the `cron` tool to schedule reminders or recurring tasks. New tasks run in the current chat. nanobot sends the agent's final reply to that chat. The user can change the task's chat in WebUI.
+Use the `cron` tool to schedule reminders or recurring tasks. New tasks run in the current chat. Sentinel sends the agent's final reply to that chat. The user can change the task's chat in WebUI.
 
 Write what to do in `message`. For a normal reminder or report, do not copy the current channel, chat ID, or instructions to call the `message` tool into the task. For example, use "Remind me to drink water", not "Call message to send to this chat".
 

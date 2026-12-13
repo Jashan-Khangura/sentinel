@@ -965,6 +965,15 @@ def find_by_name(name: str) -> ProviderSpec | None:
     return None
 
 
+def verified_reasoning_efforts(provider_name: str, model: str) -> tuple[str, ...]:
+    """Return chat-selectable reasoning levels with a tested provider mapping."""
+    spec = find_by_name(provider_name)
+    if spec is None or spec.name != "deepseek":
+        return ()
+    metadata = spec.model_metadata(model)
+    return metadata.reasoning_efforts if metadata is not None else ()
+
+
 def create_dynamic_spec(
     name: str,
     *,

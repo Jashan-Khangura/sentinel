@@ -33,7 +33,7 @@ for (const state of ["loaded", "loading"]) {
       await expect(row).toBeVisible();
       const before = await row.boundingBox();
       release();
-      const wordmark = page.locator('img[alt="nanobot"]');
+      const wordmark = page.locator('img[alt="Sentinel"]');
       await expect(wordmark).toHaveJSProperty("complete", true);
       expect(await wordmark.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       const after = await row.boundingBox();

@@ -370,7 +370,7 @@ Replace the model with a model ID available to your account. Leave API selection
 
 Select **DeepSeek** in **Settings → Models**. Use `deepseek-flash` for text and image input, or `deepseek-v4-pro` for text-only input. The official service also accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` as Flash aliases; see [current model details](https://api-docs.deepseek.com/quick_start/pricing) for availability.
 
-Known Flash and Pro models offer `none`, `low`, `high`, and `max` reasoning settings. Leave reasoning effort empty to follow the provider default (currently thinking enabled at `high`), or choose `none` to disable thinking. The output budget covers both reasoning and the final answer.
+For curated DeepSeek Flash and Pro models, the saved-chat composer offers `none`, `low`, `high`, and `max` reasoning choices. This control is shown only when Sentinel has a tested request mapping for the selected built-in provider and model; it is saved per chat. Leave it at **Default** to use the preset's configured reasoning effort or the provider default (currently thinking enabled at `high`), or choose `none` to disable thinking. The output budget covers both reasoning and the final answer. Request-mapping tests verify what Sentinel sends, not whether a live provider account or proxy accepts the request.
 
 **Auto** uses Responses for these models at the official endpoint (`https://api.deepseek.com`, with or without `/v1`). With a proxy, keep the model ID it documents: `deepseek-flash` defaults to Chat Completions on other endpoints, while the V4 names above default to Responses. Select Responses explicitly for `deepseek-flash` only if your proxy supports it; see [preset API settings](./configuration.md#preset-request-api).
 

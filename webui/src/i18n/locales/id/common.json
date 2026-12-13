@@ -308,11 +308,11 @@
       "completed": "Mulai ulang selesai dalam {{seconds}} dtk."
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "UI web nanobot — ngobrol dengan ruang kerja nanobot Anda."
+      "description": "Sentinel — asisten AI pribadi Anda."
     },
     "pairing": {
       "haveCode": "Sudah menerima kode?",
@@ -1842,6 +1842,7 @@
       },
       "chooseAI": "Pilih model",
       "switchModel": "Ganti model",
+      "reasoningSaveFailed": "Tidak dapat menyimpan tingkat penalaran.",
       "manageModels": "Kelola preset",
       "fallbackNotice": "Respons ini menggunakan model cadangan: {{model}}.",
       "checkModelSettings": "Periksa pengaturan model",

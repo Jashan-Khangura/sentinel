@@ -63,6 +63,7 @@ from nanobot.events import NO_EVENTS, AgentEvent, EventSink
 from nanobot.llm_usage.context import source_from_request
 from nanobot.providers.base import LLMProvider, LLMUsage, ProviderConversationState
 from nanobot.providers.factory import ProviderSnapshot
+from nanobot.providers.registry import verified_reasoning_efforts
 from nanobot.runtime_admission import RuntimeMaintenanceError
 from nanobot.runtime_context import (
     RUNTIME_CONTEXT_HISTORY_META,
@@ -86,7 +87,9 @@ from nanobot.session.manager import SESSION_CACHE_MAX_SIZE, Session, SessionMana
 from nanobot.session.message_metadata import input_history_metadata, persisted_message
 from nanobot.session.model_selection import (
     SESSION_MODEL_PRESET_METADATA_KEY,
+    SESSION_REASONING_EFFORT_METADATA_KEY,
     model_preset_from_metadata,
+    reasoning_effort_from_metadata,
 )
 from nanobot.session.recovery import (
     PENDING_FOLLOWUP_ID_KEY,
@@ -548,19 +551,34 @@ class AgentLoop:
     ) -> LLMRuntime | None:
         name = model_preset_from_metadata(session.metadata)
         if name is None:
-            return self.llm_runtime()
-        try:
-            return self.runtime_resolver.resolve_preset(name)
-        except KeyError:
-            if not recover_removed or name in self.runtime_resolver.model_presets:
-                raise
+            runtime = self.llm_runtime()
+        else:
+            try:
+                runtime = self.runtime_resolver.resolve_preset(name)
+            except KeyError:
+                if not recover_removed or name in self.runtime_resolver.model_presets:
+                    raise
+                logger.warning(
+                    "Session '{}' references removed model preset '{}'; falling back to default",
+                    session.key,
+                    name,
+                )
+                session.metadata.pop(SESSION_MODEL_PRESET_METADATA_KEY, None)
+                return None
+        effort = reasoning_effort_from_metadata(session.metadata)
+        if effort is None:
+            return runtime
+        if effort not in verified_reasoning_efforts(
+            runtime.provider.provider_name,
+            runtime.model,
+        ):
             logger.warning(
-                "Session '{}' references removed model preset '{}'; falling back to default",
-                session.key,
-                name,
+                "Ignoring unsupported session reasoning effort for provider={} model={}",
+                runtime.provider.provider_name,
+                runtime.model,
             )
-            session.metadata.pop(SESSION_MODEL_PRESET_METADATA_KEY, None)
-            return None
+            return runtime
+        return runtime.with_generation_overrides(reasoning_effort=effort)
 
     async def runtime_for_session(
         self,
@@ -575,7 +593,10 @@ class AgentLoop:
         await self.sessions.state.update_metadata(
             session.key,
             {},
-            remove=(SESSION_MODEL_PRESET_METADATA_KEY,),
+            remove=(
+                SESSION_MODEL_PRESET_METADATA_KEY,
+                SESSION_REASONING_EFFORT_METADATA_KEY,
+            ),
             expected_generation=session.generation,
         )
         return self.llm_runtime()
@@ -590,9 +611,43 @@ class AgentLoop:
         await self.sessions.state.update_metadata(
             session_key,
             {SESSION_MODEL_PRESET_METADATA_KEY: runtime.model_preset},
+            remove=(SESSION_REASONING_EFFORT_METADATA_KEY,),
             create_if_missing=True,
         )
         return runtime
+
+    async def set_session_reasoning_effort(
+        self,
+        session_key: str,
+        effort: str | None,
+    ) -> LLMRuntime:
+        """Set a session-local reasoning level for a model with a verified mapping."""
+        session = await self.sessions.state.get(session_key)
+        runtime = await self.runtime_for_session(session)
+        if effort is None:
+            await self.sessions.state.update_metadata(
+                session_key,
+                {},
+                remove=(SESSION_REASONING_EFFORT_METADATA_KEY,),
+                expected_generation=session.generation,
+            )
+            return await self.runtime_for_session(
+                await self.sessions.state.get(session_key),
+            )
+        supported = verified_reasoning_efforts(
+            runtime.provider.provider_name,
+            runtime.model,
+        )
+        if effort not in supported:
+            raise ValueError(
+                "Reasoning levels are not verified for this provider and model."
+            )
+        await self.sessions.state.update_metadata(
+            session_key,
+            {SESSION_REASONING_EFFORT_METADATA_KEY: effort},
+            expected_generation=session.generation,
+        )
+        return runtime.with_generation_overrides(reasoning_effort=effort)
 
     def _publish_runtime_selection(
         self,

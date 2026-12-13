@@ -6,8 +6,8 @@ from typing import Any
 import httpx
 import pytest
 
-from nanobot.config.schema import Config
-from nanobot.providers.registry import find_by_name
+from nanobot.config.schema import Config, ModelPresetConfig
+from nanobot.providers.registry import find_by_name, verified_reasoning_efforts
 from nanobot.webui.settings_models import (
     WebUISettingsError,
     create_model_configuration,
@@ -366,3 +366,33 @@ def test_known_reasoning_efforts_preserve_default_none_and_custom_roundtrips() -
                if row["name"] == unknown)
     assert row["reasoning_effort"] == "future-effort"
     assert row["reasoning_effort_values"] == ["", "low", "medium", "high"]
+
+
+def test_chat_reasoning_levels_only_include_verified_provider_model_pairs() -> None:
+    config = Config()
+    config.providers.deepseek.api_key = "fixture"
+    config.model_presets = {
+        "known": ModelPresetConfig(
+            model="deepseek-v4-pro",
+            provider="deepseek",
+        ),
+        "unverified": ModelPresetConfig(
+            model="deepseek-reasoner",
+            provider="deepseek",
+        ),
+        "other_provider": ModelPresetConfig(
+            model="deepseek-v4-pro",
+            provider="openrouter",
+        ),
+    }
+
+    payload = model_settings_payload(config, oauth_status=_oauth_status)
+    rows = {row["name"]: row for row in payload["model_presets"]}
+
+    assert rows["known"]["chat_reasoning_efforts"] == ["none", "low", "high", "max"]
+    assert rows["unverified"]["chat_reasoning_efforts"] == []
+    assert rows["other_provider"]["chat_reasoning_efforts"] == []
+    assert verified_reasoning_efforts("deepseek", "deepseek-v4-flash") == (
+        "none", "low", "high", "max",
+    )
+    assert verified_reasoning_efforts("dashscope", "qwen3.6-plus") == ()

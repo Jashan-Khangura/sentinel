@@ -56,7 +56,10 @@ from nanobot.security.workspace_access import WORKSPACE_SCOPE_METADATA_KEY
 from nanobot.session import webui_turns as wth
 from nanobot.session.display_history import HistoryKind
 from nanobot.session.manager import Session, SessionManager
-from nanobot.session.model_selection import SESSION_MODEL_PRESET_METADATA_KEY
+from nanobot.session.model_selection import (
+    SESSION_MODEL_PRESET_METADATA_KEY,
+    SESSION_REASONING_EFFORT_METADATA_KEY,
+)
 from nanobot.session.session_handles import session_handle_for_name
 from nanobot.webui.gateway_services import GatewayServices, build_gateway_services
 from nanobot.webui.http_utils import (
@@ -438,6 +441,7 @@ async def test_attach_exposes_the_session_canonical_model_preset(bus, tmp_path) 
     sessions = SessionManager(tmp_path)
     session = sessions.get_or_create("websocket:pinned-model")
     session.metadata[SESSION_MODEL_PRESET_METADATA_KEY] = "Deep Research"
+    session.metadata[SESSION_REASONING_EFFORT_METADATA_KEY] = "high"
     sessions.save(session)
     channel = WebSocketChannel(
         {"enabled": True, "allowFrom": ["*"]},
@@ -457,6 +461,7 @@ async def test_attach_exposes_the_session_canonical_model_preset(bus, tmp_path) 
         "event": "attached",
         "chat_id": "pinned-model",
         "model_preset": "Deep Research",
+        "reasoning_effort": "high",
     }
 
 

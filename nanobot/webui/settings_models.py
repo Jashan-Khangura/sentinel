@@ -46,6 +46,7 @@ from nanobot.providers.registry import (
     ProviderSpec,
     create_dynamic_spec,
     find_by_name,
+    verified_reasoning_efforts,
 )
 from nanobot.providers.request_overrides import isolate_request_overrides
 from nanobot.providers.routing import resolve_automatic_model_api, resolve_model_api
@@ -1120,6 +1121,14 @@ def model_settings_payload(
                 or defaults.provider,
                 defaults.model,
             ),
+            "chat_reasoning_efforts": list(verified_reasoning_efforts(
+                config.get_provider_name(
+                    defaults.model,
+                    preset=config.resolve_default_preset(),
+                )
+                or defaults.provider,
+                defaults.model,
+            )),
         }
     ]
     for name, preset in config.model_presets.items():
@@ -1149,6 +1158,10 @@ def model_settings_payload(
                     resolved_preset_provider,
                     preset.model,
                 ),
+                "chat_reasoning_efforts": list(verified_reasoning_efforts(
+                    resolved_preset_provider,
+                    preset.model,
+                )),
             }
         )
 

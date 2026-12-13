@@ -308,11 +308,11 @@
       "completed": "{{seconds}}초 만에 다시 시작되었습니다."
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "nanobot 웹 UI — nanobot 작업공간과 대화하세요."
+      "description": "Sentinel — 나만의 AI 어시스턴트."
     },
     "pairing": {
       "haveCode": "이미 코드를 받으셨나요?",
@@ -1842,6 +1842,7 @@
       },
       "chooseAI": "모델 선택",
       "switchModel": "모델 전환",
+      "reasoningSaveFailed": "추론 수준을 저장할 수 없습니다.",
       "manageModels": "프리셋 관리",
       "fallbackNotice": "이 응답은 대체 모델을 사용했습니다: {{model}}.",
       "checkModelSettings": "모델 설정 확인",

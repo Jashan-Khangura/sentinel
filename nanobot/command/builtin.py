@@ -17,6 +17,7 @@ from nanobot.command.spec import BuiltinCommandSpec
 from nanobot.command.spec import CommandLifecycle as CommandLifecycle
 from nanobot.command.user_shell import cmd_user_shell
 from nanobot.providers.base import LLMUsage
+from nanobot.providers.registry import verified_reasoning_efforts
 from nanobot.utils.cancellation import shield_and_drain
 from nanobot.utils.helpers import build_status_content
 from nanobot.utils.restart import set_restart_notice_to_env
@@ -69,6 +70,14 @@ CORE_COMMAND_SPECS: tuple[BuiltinCommandSpec, ...] = (
         "Show or switch the active model preset.",
         "brain",
         "[preset]",
+        accepts_args=True,
+    ),
+    BuiltinCommandSpec(
+        "/reasoning",
+        "Set reasoning level",
+        "Set the reasoning level for this chat when the current model supports it.",
+        "brain",
+        "[default|level]",
         accepts_args=True,
     ),
     BuiltinCommandSpec(
@@ -371,6 +380,54 @@ async def cmd_model(ctx: CommandContext) -> OutboundMessage:
         channel=ctx.msg.channel,
         chat_id=ctx.msg.chat_id,
         content="\n".join(lines),
+        metadata=metadata,
+    )
+
+
+async def cmd_reasoning(ctx: CommandContext) -> OutboundMessage:
+    """Show or set this session's verified reasoning effort."""
+    loop = ctx.loop
+    args = ctx.args.strip()
+    metadata = {**dict(ctx.msg.metadata or {}), "render_as": "text"}
+    session = ctx.session or await loop.sessions.state.get(ctx.key)
+    if not args:
+        runtime = await loop.runtime_for_session(session)
+        supported = verified_reasoning_efforts(
+            runtime.provider.provider_name,
+            runtime.model,
+        )
+        selected = runtime.generation.reasoning_effort or "default"
+        detail = (
+            f"- Available levels: {', '.join(f'`{value}`' for value in supported)}"
+            if supported
+            else "- Reasoning-level selection is unavailable for this provider and model."
+        )
+        return OutboundMessage(
+            channel=ctx.msg.channel,
+            chat_id=ctx.msg.chat_id,
+            content=f"## Reasoning\n- Current selection: `{selected}`\n{detail}",
+            metadata=metadata,
+        )
+
+    effort = None if args.lower() == "default" else args
+    try:
+        await loop.set_session_reasoning_effort(ctx.key, effort)
+    except ValueError as exc:
+        return OutboundMessage(
+            channel=ctx.msg.channel,
+            chat_id=ctx.msg.chat_id,
+            content=f"Could not set reasoning level: {exc}",
+            metadata=metadata,
+        )
+    selected = effort or "default"
+    return OutboundMessage(
+        channel=ctx.msg.channel,
+        chat_id=ctx.msg.chat_id,
+        content=(
+            f"Reasoning level set to `{selected}` for this chat."
+            if effort is not None
+            else "Reasoning level reset to the model preset default for this chat."
+        ),
         metadata=metadata,
     )
 
@@ -875,6 +932,8 @@ def register_core_commands(router: CommandRouter) -> None:
     router.exact("/status", cmd_status)
     router.exact("/model", cmd_model)
     router.prefix("/model ", cmd_model)
+    router.exact("/reasoning", cmd_reasoning)
+    router.prefix("/reasoning ", cmd_reasoning)
     router.exact("/trigger", cmd_trigger)
     router.prefix("/trigger ", cmd_trigger)
     router.exact("/dream", cmd_dream)

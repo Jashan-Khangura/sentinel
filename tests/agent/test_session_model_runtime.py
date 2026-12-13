@@ -12,6 +12,7 @@ from nanobot.providers.factory import ProviderSnapshot
 from nanobot.sdk.types import SessionSnapshot
 from nanobot.session.model_selection import (
     SESSION_MODEL_PRESET_METADATA_KEY,
+    SESSION_REASONING_EFFORT_METADATA_KEY,
     model_preset_from_metadata,
 )
 from nanobot.utils.llm_runtime import LLMRuntime
@@ -134,6 +135,100 @@ async def test_removed_session_model_preset_falls_back_and_clears_metadata(tmp_p
     loop.sessions.invalidate(session_key)
     restored = loop.sessions.get_or_create(session_key)
     assert model_preset_from_metadata(restored.metadata) is None
+
+
+@pytest.mark.asyncio
+async def test_verified_reasoning_effort_is_persisted_per_session_and_can_reset(tmp_path) -> None:
+    provider = RecordingProvider("deepseek")
+    loop = AgentLoop(
+        bus=MessageBus(),
+        provider=provider,
+        workspace=tmp_path,
+        model="deepseek-v4-pro",
+        context_window_tokens=16_000,
+    )
+    loop.schedule_background = lambda coro: coro.close()  # type: ignore[method-assign]
+    session_key = "sdk:reasoning"
+    loop.sessions.get_or_create(session_key)
+
+    selected = await loop.set_session_reasoning_effort(session_key, "high")
+
+    assert selected.generation.reasoning_effort == "high"
+    session = await loop.sessions.state.get(session_key)
+    assert session.metadata[SESSION_REASONING_EFFORT_METADATA_KEY] == "high"
+    assert (await loop.runtime_for_session(session)).generation.reasoning_effort == "high"
+
+    reset = await loop.set_session_reasoning_effort(session_key, None)
+
+    assert reset.generation.reasoning_effort is None
+    session = await loop.sessions.state.get(session_key)
+    assert SESSION_REASONING_EFFORT_METADATA_KEY not in session.metadata
+    assert (await loop.runtime_for_session(session)).generation.reasoning_effort is None
+
+
+@pytest.mark.asyncio
+async def test_unverified_reasoning_effort_is_rejected_without_persisting(tmp_path) -> None:
+    provider = RecordingProvider("deepseek")
+    loop = AgentLoop(
+        bus=MessageBus(),
+        provider=provider,
+        workspace=tmp_path,
+        model="deepseek-reasoner",
+        context_window_tokens=16_000,
+    )
+    loop.sessions.get_or_create("sdk:unverified-reasoning")
+
+    with pytest.raises(ValueError, match="not verified"):
+        await loop.set_session_reasoning_effort("sdk:unverified-reasoning", "high")
+
+    session = await loop.sessions.state.get("sdk:unverified-reasoning")
+    assert SESSION_REASONING_EFFORT_METADATA_KEY not in session.metadata
+
+
+@pytest.mark.asyncio
+async def test_reasoning_override_is_session_local_and_cleared_on_preset_switch(tmp_path) -> None:
+    provider = RecordingProvider("deepseek")
+    presets = {
+        "default": ModelPresetConfig(model="deepseek-v4-pro"),
+        "fast": ModelPresetConfig(model="deepseek-v4-flash"),
+    }
+
+    def load_preset(name: str) -> ProviderSnapshot:
+        return ProviderSnapshot(
+            provider=provider,
+            model=presets[name].model,
+            context_window_tokens=16_000,
+            signature=(name, presets[name].model),
+        )
+
+    loop = AgentLoop(
+        bus=MessageBus(),
+        provider=provider,
+        workspace=tmp_path,
+        model="deepseek-v4-pro",
+        context_window_tokens=16_000,
+        model_presets=presets,
+        preset_snapshot_loader=load_preset,
+    )
+    loop.schedule_background = lambda coro: coro.close()  # type: ignore[method-assign]
+    loop.sessions.get_or_create("sdk:reasoning-owner")
+    loop.sessions.get_or_create("sdk:reasoning-other")
+
+    await loop.set_session_reasoning_effort("sdk:reasoning-owner", "high")
+
+    owner = await loop.sessions.state.get("sdk:reasoning-owner")
+    other = await loop.sessions.state.get("sdk:reasoning-other")
+    assert owner.metadata[SESSION_REASONING_EFFORT_METADATA_KEY] == "high"
+    assert SESSION_REASONING_EFFORT_METADATA_KEY not in other.metadata
+    assert (await loop.runtime_for_session(other)).generation.reasoning_effort is None
+
+    await loop.set_session_model_preset("sdk:reasoning-owner", "fast")
+
+    owner = await loop.sessions.state.get("sdk:reasoning-owner")
+    assert SESSION_REASONING_EFFORT_METADATA_KEY not in owner.metadata
+    runtime = await loop.runtime_for_session(owner)
+    assert runtime.model == "deepseek-v4-flash"
+    assert runtime.generation.reasoning_effort is None
 
 
 async def test_async_runtime_resolution_publishes_model_refresh_on_event_loop(

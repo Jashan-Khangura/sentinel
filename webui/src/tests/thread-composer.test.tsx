@@ -383,6 +383,44 @@ function stubCoarsePointer(): void {
 }
 
 describe("ThreadComposer", () => {
+  it("shows only the supplied reasoning levels and reports selection changes", () => {
+    const onReasoningEffortChange = vi.fn();
+    render(
+      <ThreadComposer
+        onSend={() => {}}
+        reasoningEffort="low"
+        reasoningEfforts={["none", "low", "high", "max"]}
+        onReasoningEffortChange={onReasoningEffortChange}
+      />,
+    );
+
+    const select = screen.getByRole("combobox", { name: "Reasoning effort" });
+    expect(select).toHaveValue("low");
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Default", "none", "low", "high", "max",
+    ]);
+
+    fireEvent.change(select, { target: { value: "high" } });
+
+    expect(onReasoningEffortChange).toHaveBeenCalledWith("high");
+  });
+
+  it("reports when a reasoning-level change cannot be saved", async () => {
+    render(
+      <ThreadComposer
+        onSend={() => {}}
+        reasoningEfforts={["none", "low", "high", "max"]}
+        onReasoningEffortChange={() => Promise.reject(new Error("offline"))}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), {
+      target: { value: "high" },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save reasoning level.");
+  });
+
   it("locks an async send and keeps the draft when it is rejected", async () => {
     let resolveSend!: (accepted: boolean) => void;
     const onSend = vi.fn(() => new Promise<boolean>((resolve) => {

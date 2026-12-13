@@ -14,7 +14,10 @@ from nanobot.security.workspace_access import WORKSPACE_SCOPE_METADATA_KEY
 from nanobot.session.automation_turns import AUTOMATION_HISTORY_META
 from nanobot.session.history_visibility import HIDDEN_HISTORY_META
 from nanobot.session.manager import SessionManager
-from nanobot.session.model_selection import SESSION_MODEL_PRESET_METADATA_KEY
+from nanobot.session.model_selection import (
+    SESSION_MODEL_PRESET_METADATA_KEY,
+    SESSION_REASONING_EFFORT_METADATA_KEY,
+)
 from nanobot.session.recovery import RECOVERY_METADATA_KEY
 from nanobot.session.types import SESSION_TYPE_KEY, SessionType
 
@@ -23,6 +26,7 @@ def test_webui_session_list_reads_previews_without_loading_history(tmp_path, mon
     manager = SessionManager(tmp_path)
     session = manager.get_or_create("websocket:indexed")
     session.metadata[SESSION_MODEL_PRESET_METADATA_KEY] = "fast"
+    session.metadata[SESSION_REASONING_EFFORT_METADATA_KEY] = "high"
     session.add_message("user", "indexed preview")
     manager.save(session)
     assert list_webui_sessions(manager)[0]["preview"] == "indexed preview"
@@ -36,6 +40,17 @@ def test_webui_session_list_reads_previews_without_loading_history(tmp_path, mon
     assert rows[0]["key"] == "websocket:indexed"
     assert rows[0]["preview"] == "indexed preview"
     assert rows[0]["model_preset"] == "fast"
+    assert rows[0]["reasoning_effort"] == "high"
+
+
+def test_webui_session_list_ignores_invalid_reasoning_metadata(tmp_path):
+    manager = SessionManager(tmp_path)
+    session = manager.get_or_create("websocket:invalid-reasoning")
+    session.add_message("user", "visible session")
+    session.metadata[SESSION_REASONING_EFFORT_METADATA_KEY] = ""
+    manager.save(session)
+
+    assert list_webui_sessions(manager)[0]["reasoning_effort"] is None
 
 
 def test_webui_session_list_refreshes_after_model_preset_rename(tmp_path: Path) -> None:

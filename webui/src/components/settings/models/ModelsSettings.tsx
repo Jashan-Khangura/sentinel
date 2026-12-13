@@ -2,7 +2,6 @@ import { ProviderIcon } from "@/components/settings/shared/ProviderIcon";
 import { ModelAPIControl } from "@/components/settings/models/ModelAPIControl";
 import { useAutomaticModelAPI } from "@/components/settings/models/useAutomaticModelAPI";
 import { useModelPresetDrag } from "@/components/settings/models/useModelPresetDrag";
-import { ReasoningEffortPicker } from "@/components/settings/models/ReasoningEffortPicker";
 import { RemoveActionButton } from "@/components/settings/shared/RemoveActionButton";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import type { EditCompletion } from "@/components/settings/shared/useEditCompletion";
@@ -559,18 +558,6 @@ export function ModelsSettings({
             edits.complete();
             setForm((prev) => ({ ...prev, supportsImages }));
           }}
-        />
-      </SettingsRow>
-      <SettingsRow title={tx("settings.models.reasoningEffort", "Reasoning effort")}>
-        <ReasoningEffortPicker
-          onSelect={edits.complete}
-          token={token}
-          provider={selectedProvider ?? settings.providers.find((provider) => provider.name === selectedPreset?.resolved_provider)}
-          model={form.model}
-          savedValues={form.model === selectedPreset?.model && form.provider === selectedPreset.provider
-            ? selectedPreset.reasoning_effort_values : undefined}
-          value={form.reasoningEffort}
-          onChange={(reasoningEffort) => setForm((prev) => ({ ...prev, reasoningEffort }))}
         />
       </SettingsRow>
       <Dialog open={advancedOpen} onOpenChange={(open) => {

@@ -11,8 +11,11 @@ export function AboutSettingsLayout({ versionInfo, links, starLink }: {
 }) {
   return <div className="flex flex-1 flex-col gap-5">
     <div className="flex flex-col items-center gap-3 py-6 text-center">
-      <img src="/brand/nanobot_mark.svg" alt="" className="h-16 w-16 select-none" draggable={false} />
-      <h1><img src="/brand/nanobot_wordmark.svg" alt="nanobot" width={800} height={164} className="h-auto w-40 select-none dark:brightness-150" draggable={false} /></h1>
+      <div className="relative h-16 w-16">
+        <img src="/brand/nanobot_mark.svg" alt="" className="theme-art absolute inset-0 h-full w-full select-none dark:opacity-0" draggable={false} />
+        <img src="/brand/nanobot_mark_night.svg" alt="" className="theme-art absolute inset-0 h-full w-full select-none opacity-0 dark:opacity-100" draggable={false} />
+      </div>
+      <h1><img src="/brand/nanobot_wordmark.svg" alt="Sentinel" width={800} height={164} className="h-auto w-40 select-none dark:brightness-0 dark:invert" draggable={false} /></h1>
     </div>
     {versionInfo}
     {links}
@@ -38,7 +41,7 @@ export function AboutSettingsView({ reportIssueUrl, currentVersion, currentCommi
         <span>{t("settings.about.version")}</span>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-[13px] font-normal leading-5 tabular-nums text-muted-foreground">
           <span className="min-w-0 break-all">
-            {currentVersion ? `v${currentVersion}` : "nanobot"}
+            {currentVersion ? `v${currentVersion}` : "Sentinel"}
             {currentCommit && <>
               <span aria-hidden> (</span>
               <a href={`https://github.com/HKUDS/nanobot/commit/${currentCommit}`}

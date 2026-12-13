@@ -805,6 +805,16 @@ export function ThreadShell({
     || settings?.agent.model_preset
     || "default"
   );
+  const [localReasoningEffort, setLocalReasoningEffort] = useState<string | null>(
+    session?.reasoningEffort ?? null,
+  );
+  useEffect(() => {
+    setLocalReasoningEffort(session?.reasoningEffort ?? null);
+  }, [session?.key]);
+  const activePresetSettings = settings?.model_presets.find(
+    (preset) => preset.name === activeModelPreset,
+  );
+  const chatReasoningEfforts = activePresetSettings?.chat_reasoning_efforts ?? [];
   useEffect(() => {
     setModelFallback(null);
     if (!chatId) return;
@@ -834,10 +844,16 @@ export function ThreadShell({
   }, [activeModelPreset, chatId, client]);
   const handleModelPresetChange = useCallback((name: string) => {
     setLocalModelPreset(name);
+    setLocalReasoningEffort(null);
     if (chatId) {
       void client.sendSystemCommand(chatId, `/model ${name}`).catch(() => {});
     }
   }, [chatId, client]);
+  const handleReasoningEffortChange = useCallback(async (effort: string | null) => {
+    if (!chatId || temporary) throw new Error("Reasoning settings require a saved chat.");
+    await client.sendSystemCommand(chatId, `/reasoning ${effort ?? "default"}`);
+    setLocalReasoningEffort(effort);
+  }, [chatId, client, temporary]);
   const modelPresetOptions = useMemo(
     () => modelPresetOptionsFromSettings(settings),
     [settings],
@@ -1326,6 +1342,9 @@ export function ThreadShell({
           modelPreset={activeModelPreset}
           modelPresets={modelPresetOptions}
           onModelPresetChange={handleModelPresetChange}
+          reasoningEffort={localReasoningEffort}
+          reasoningEfforts={session && !temporary ? chatReasoningEfforts : []}
+          onReasoningEffortChange={handleReasoningEffortChange}
           modelProvider={modelBadge.provider}
           modelProviderLabel={modelBadge.providerLabel}
           modelNeedsSetup={modelBadge.needsSetup}
@@ -1380,6 +1399,9 @@ export function ThreadShell({
           modelPreset={activeModelPreset}
           modelPresets={modelPresetOptions}
           onModelPresetChange={handleModelPresetChange}
+          reasoningEffort={localReasoningEffort}
+          reasoningEfforts={session && !temporary ? chatReasoningEfforts : []}
+          onReasoningEffortChange={handleReasoningEffortChange}
           modelProvider={modelBadge.provider}
           modelProviderLabel={modelBadge.providerLabel}
           modelNeedsSetup={modelBadge.needsSetup}

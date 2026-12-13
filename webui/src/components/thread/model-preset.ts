@@ -93,6 +93,7 @@ export function modelPresetOptionsFromSettings(
         model: preset.model,
         contextWindowTokens: preset.context_window_tokens,
         reasoningEffort: preset.reasoning_effort,
+        chatReasoningEfforts: preset.chat_reasoning_efforts,
         provider: preset.resolved_provider || preset.provider,
       };
     });

@@ -210,6 +210,30 @@ async def test_model_command_does_not_change_another_session(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_reasoning_command_sets_and_resets_the_current_chat(tmp_path) -> None:
+    router = CommandRouter()
+    register_builtin_commands(router)
+    loop = _make_loop(tmp_path)
+    loop.set_session_reasoning_effort = AsyncMock()
+
+    selected = await router.dispatch(
+        _ctx_session(loop, "/reasoning high", args="high"),
+    )
+    reset = await router.dispatch(
+        _ctx_session(loop, "/reasoning default", args="default"),
+    )
+
+    assert selected is not None
+    assert selected.content == "Reasoning level set to `high` for this chat."
+    assert reset is not None
+    assert reset.content == "Reasoning level reset to the model preset default for this chat."
+    assert [call.args for call in loop.set_session_reasoning_effort.await_args_list] == [
+        ("cli:direct", "high"),
+        ("cli:direct", None),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_model_command_reports_and_recovers_removed_session_preset(tmp_path) -> None:
     loop = _make_loop(tmp_path)
     session = loop.sessions.get_or_create("cli:direct")
@@ -391,9 +415,15 @@ def test_goal_command_in_help_and_palette() -> None:
     }
     commands = [item["command"] for item in palette]
     goal_index = commands.index("/goal")
-    assert commands[goal_index - 1:goal_index + 3] == ["/model", "/goal", "/cancel_goal", "/trigger"]
+    assert commands[goal_index - 1:goal_index + 4] == [
+        "/model", "/goal", "/cancel_goal", "/reasoning", "/trigger",
+    ]
     cancel = next(item for item in palette if item["command"] == "/cancel_goal")
     assert cancel["lifecycle"] == "side_channel"
     assert cancel["accepts_args"] is False
+    reasoning = next(item for item in palette if item["command"] == "/reasoning")
+    assert reasoning["arg_hint"] == "[default|level]"
+    assert reasoning["lifecycle"] == "side_channel"
     assert "/goal <goal>" in build_help_text()
     assert "/cancel_goal" in build_help_text()
+    assert "/reasoning [default|level]" in build_help_text()

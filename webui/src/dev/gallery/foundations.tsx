@@ -246,7 +246,7 @@ function StreamingLabels() {
 
 function ImageViewports() {
   return <div className="flex h-80 max-w-xl flex-col rounded-lg border p-3">
-    <ImageViewport src="/brand/nanobot_icon_512.png" alt="Nanobot" className="flex-1" />
+    <ImageViewport src="/brand/nanobot_icon_512.png" alt="Sentinel" className="flex-1" />
   </div>;
 }
 

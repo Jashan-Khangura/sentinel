@@ -2001,6 +2001,50 @@ def test_qwen_thinking_disabled_via_model_level_mapping() -> None:
     assert kw["extra_body"] == {"enable_thinking": False, "reasoning": {"effort": "none"}}
 
 
+@pytest.mark.parametrize(
+    ("provider_name", "model"),
+    [
+        ("dashscope", "qwen3-plus"),
+        ("openrouter", "qwen/qwen3.6-flash"),
+    ],
+)
+def test_non_deepseek_thinking_does_not_backfill_reasoning_content(
+    provider_name: str,
+    model: str,
+) -> None:
+    spec = find_by_name(provider_name)
+    with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):
+        provider = OpenAICompatProvider(api_key="k", default_model=model, spec=spec)
+
+    messages = [
+        {"role": "user", "content": "check this"},
+        {
+            "role": "assistant",
+            "content": "",
+            "reasoning_content": "provider-specific hidden reasoning",
+            "tool_calls": [{
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "read_file", "arguments": '{"path":"notes.txt"}'},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call_1", "name": "read_file", "content": "done"},
+        {"role": "user", "content": "continue"},
+    ]
+
+    kwargs = provider._build_kwargs(
+        messages=messages,
+        tools=None,
+        model=model,
+        max_tokens=1024,
+        temperature=0.7,
+        reasoning_effort="medium",
+        tool_choice=None,
+    )
+
+    assert "reasoning_content" not in kwargs["messages"][1]
+
+
 def test_deepseek_no_backfill_when_reasoning_effort_none_string() -> None:
     spec = find_by_name("deepseek")
     with patch("nanobot.providers.openai_compat_provider.AsyncOpenAI"):

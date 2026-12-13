@@ -1431,6 +1431,8 @@ Older configs may still contain a `label` inside a preset. It is accepted when l
 | `reasoningEffort` | Optional reasoning/thinking setting. Provider support varies. |
 | `api` | Optional supported APIs and preferred API for this model at the configured endpoint. |
 
+Some providers impose a per-minute input-token quota lower than the model's advertised context window. Sentinel's prompt budget is `contextWindowTokens - maxTokens - 1024` (the final 1024 tokens are safety headroom), so reduce both values for a constrained provider tier. For an input-token limit of 7,000, for example, `contextWindowTokens: 8192` and `maxTokens: 1024` yields a prompt budget of 6,144 tokens. If other traffic shares the quota, leave additional headroom; `contextWindowTokens` does not change the provider's account-level quota.
+
 `default` is reserved and always means the implicit preset built from direct `agents.defaults.*` fields; do not define `modelPresets.default`. Use `/model default` to switch back to those direct fields in an existing config.
 
 Set `agents.defaults.modelPreset` to choose the preset followed by sessions that have no saved model selection. When `modelPreset` is `null` or omitted, such sessions follow the implicit `default` preset from direct `agents.defaults.*` fields. `/model <preset>` saves an override in the current session, so its future turns keep that preset across process restarts while other sessions remain unchanged. The command does not write the selection back to `config.json`.

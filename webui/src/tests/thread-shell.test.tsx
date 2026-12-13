@@ -170,7 +170,11 @@ function expectSendMessageWithTurn(
   );
 }
 
-function session(chatId: string, modelPreset?: string | null) {
+function session(
+  chatId: string,
+  modelPreset?: string | null,
+  reasoningEffort?: string | null,
+) {
   return {
     key: `websocket:${chatId}`,
     channel: "websocket" as const,
@@ -179,6 +183,7 @@ function session(chatId: string, modelPreset?: string | null) {
     updatedAt: null,
     preview: "",
     modelPreset,
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
   };
 }
 
@@ -390,6 +395,7 @@ function modelSettings(model: string, provider: string): SettingsPayload {
       context_window_tokens: 65536,
       temperature: 0.7,
       reasoning_effort: null,
+      chat_reasoning_efforts: [],
     }],
     model_call_order: [],
     model_call_order_editable: false,
@@ -1672,6 +1678,76 @@ describe("ThreadShell", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("fast gpt-5.5 OpenAI Codex");
     fireEvent.blur(screen.getByLabelText("fast"));
     expect(screen.queryByLabelText("Default")).not.toBeInTheDocument();
+  });
+
+  it("shows verified reasoning choices for a saved chat and persists selection", async () => {
+    const client = makeClient();
+    const settings = modelSettings("deepseek-v4-pro", "deepseek");
+    settings.model_presets[0]!.chat_reasoning_efforts = ["none", "low", "high", "max"];
+    render(
+      wrap(
+        client,
+        <ThreadShell
+          session={session("reasoning-chat", "default", "low")}
+          title="Reasoning chat"
+          onToggleSidebar={() => {}}
+          settingsSnapshot={settings}
+        />,
+        "deepseek-v4-pro",
+      ),
+    );
+
+    const select = await screen.findByRole("combobox", { name: "Reasoning effort" });
+    expect(select).toHaveValue("low");
+    fireEvent.change(select, { target: { value: "high" } });
+
+    await waitFor(() => {
+      expect(client.sendSystemCommand).toHaveBeenCalledWith(
+        "reasoning-chat",
+        "/reasoning high",
+      );
+    });
+    expect(select).toHaveValue("high");
+  });
+
+  it("hides reasoning choices when the active model is not verified", async () => {
+    const client = makeClient();
+    render(
+      wrap(
+        client,
+        <ThreadShell
+          session={session("unverified-reasoning")}
+          title="Unverified reasoning"
+          onToggleSidebar={() => {}}
+          settingsSnapshot={modelSettings("deepseek-reasoner", "deepseek")}
+        />,
+        "deepseek-reasoner",
+      ),
+    );
+
+    await screen.findByRole("textbox", { name: "Message input" });
+    expect(screen.queryByRole("combobox", { name: "Reasoning effort" })).not.toBeInTheDocument();
+  });
+
+  it("hides reasoning choices before a chat has been saved", async () => {
+    const client = makeClient();
+    const settings = modelSettings("deepseek-v4-pro", "deepseek");
+    settings.model_presets[0]!.chat_reasoning_efforts = ["none", "low", "high", "max"];
+    render(
+      wrap(
+        client,
+        <ThreadShell
+          session={null}
+          title="New topic"
+          onToggleSidebar={() => {}}
+          settingsSnapshot={settings}
+        />,
+        "deepseek-v4-pro",
+      ),
+    );
+
+    await screen.findByRole("textbox", { name: "Message input" });
+    expect(screen.queryByRole("combobox", { name: "Reasoning effort" })).not.toBeInTheDocument();
   });
 
   it("falls back to the current preset while a renamed session reference is stale", async () => {

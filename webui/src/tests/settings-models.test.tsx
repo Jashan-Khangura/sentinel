@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import type { ProviderModelsPayload, SettingsPayload } from "@/lib/types";
+import type { SettingsPayload } from "@/lib/types";
 import { requestMutationMock, jsonResponse, settingsPayload, renderSettingsView as renderSettingsViewBase, openPopover, installSettingsViewTestHooks } from "@/tests/settings-test-utils";
 
 const renderSettingsView: typeof renderSettingsViewBase = (options = {}) => renderSettingsViewBase({
@@ -304,79 +304,30 @@ describe("Settings models", () => {
     ));
   });
 
-  it("shows the host's automatic API and discards an older reasoning resolution", async () => {
+  it("uses the saved preset effort to resolve Auto without exposing an editor control", async () => {
     const payload = settingsPayload();
     payload.model_api_resolution_supported = true;
     payload.model_presets[0].provider = "openai";
+    payload.model_presets[0].reasoning_effort = "high";
     payload.providers = [{
       name: "openai", label: "OpenAI", configured: true,
       request_apis: ["chat_completions", "responses"],
     }];
-    let finishHigh!: (response: Response) => void;
-    const highResponse = new Promise<Response>((resolve) => { finishHigh = resolve; });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
       if (url.pathname !== "/api/settings/model-api") return jsonResponse(payload);
-      if (url.searchParams.get("reasoning_effort") === "high") return highResponse;
-      return jsonResponse({ provider: "openai", api: "chat_completions" });
+      return jsonResponse({
+        provider: "openai",
+        api: url.searchParams.get("reasoning_effort") === "high" ? "responses" : "chat_completions",
+      });
     });
     vi.stubGlobal("fetch", fetchMock);
-    requestMutationMock.mockImplementation(async (_action, args) => {
-      payload.model_presets = payload.model_presets.map((preset) => ({
-        ...preset, reasoning_effort: args.reasoning_effort ?? preset.reasoning_effort,
-      }));
-      return { ...payload };
-    });
     renderSettingsView({ initialSection: "models" });
     await openPresetAdvancedOptions();
-    await waitFor(() => expect(screen.getByLabelText("API connection")).toHaveTextContent("Auto (Chat Completions)"));
-    expect(presetSaveButton()).toBeDisabled();
-    await openPopover(screen.getByLabelText("API connection"));
-    expect(screen.getByRole("option", { name: "Auto (Chat Completions)" })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(screen.getByRole("option", { name: "Auto (Chat Completions)" }));
-    await returnToPresetEditor();
-    fireEvent.change(screen.getByLabelText("Reasoning effort"), { target: { value: "high" } });
-    fireEvent.click(screen.getByRole("button", { name: /Advanced options/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("reasoning_effort=high"))).toBe(true));
-    await returnToPresetEditor();
-    fireEvent.change(screen.getByLabelText("Reasoning effort"), { target: { value: "none" } });
-    fireEvent.click(screen.getByRole("button", { name: /Advanced options/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("reasoning_effort=none"))).toBe(true));
-    await waitFor(() => expect(screen.getByLabelText("API connection")).toHaveTextContent("Auto (Chat Completions)"));
-    await act(async () => { finishHigh(jsonResponse({ provider: "openai", api: "responses" })); });
-    expect(screen.getByLabelText("API connection")).toHaveTextContent("Auto (Chat Completions)");
-    expect(requestMutationMock).toHaveBeenCalledWith(
-      "settings.model_configuration.update", { include_usage: false, name: "primary", reasoning_effort: "high" }, 20_000,
-    );
-  });
-
-  it("updates the Auto label from a valid host result without changing the preset declaration", async () => {
-    const payload = settingsPayload();
-    payload.model_api_resolution_supported = true;
-    payload.model_presets[0].provider = "openai";
-    payload.providers = [{
-      name: "openai", label: "OpenAI", configured: true,
-      request_apis: ["chat_completions", "responses"],
-    }];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), "http://localhost");
-      if (url.pathname !== "/api/settings/model-api") return jsonResponse(payload);
-      return jsonResponse({
-        provider: "openai", api: url.searchParams.get("reasoning_effort") === "high" ? "responses" : "chat_completions",
-      });
-    }));
-    renderSettingsView({ initialSection: "models" });
-    await openPresetAdvancedOptions();
-    await waitFor(() => expect(screen.getByLabelText("API connection")).toHaveTextContent("Auto (Chat Completions)"));
-    await returnToPresetEditor();
-    fireEvent.change(screen.getByLabelText("Reasoning effort"), { target: { value: "high" } });
-    fireEvent.click(screen.getByRole("button", { name: /Advanced options/ }));
     await waitFor(() => expect(screen.getByLabelText("API connection")).toHaveTextContent("Auto (Responses)"));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("reasoning_effort=high"))).toBe(true);
     await returnToPresetEditor();
-    fireEvent.click(presetSaveButton());
-    await waitFor(() => expect(requestMutationMock).toHaveBeenCalledWith(
-      "settings.model_configuration.update", { include_usage: false, name: "primary", reasoning_effort: "high" }, 20_000,
-    ));
+    expect(screen.queryByLabelText("Reasoning effort")).not.toBeInTheDocument();
   });
 
   it.each(["future_api", null])("leaves the automatic API unconfirmed for an unsupported host result (%s)", async (api) => {
@@ -651,10 +602,7 @@ describe("Settings models", () => {
     expect(screen.getByText("Temperature")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Context window" })).toHaveValue("200k");
     await returnToPresetEditor();
-    const reasoningEffort = screen.getByLabelText("Reasoning effort");
-    expect(reasoningEffort).toHaveProperty("type", "text");
-    fireEvent.change(reasoningEffort, { target: { value: "provider-native-mode" } });
-    expect(reasoningEffort).toHaveValue("provider-native-mode");
+    expect(screen.queryByLabelText("Reasoning effort")).not.toBeInTheDocument();
   });
 
   it.each([["128000", 128000, "128k"], ["131072", 131072, "131072"], ["272k", 272000, "272k"], ["256K", 256000, "256k"], ["1.5m", 1500000, "1500k"], ["1.001k", 1001, "1001"]] as const)("saves a custom context budget (%s)", async (input, tokens, restored) => {
@@ -2125,50 +2073,31 @@ describe("Settings models", () => {
     ));
   });
 
-  it("offers catalog reasoning levels including max and none, distinct from Default, and retains manual values", async () => {
+  it("keeps reasoning effort out of preset editing while preserving its configured value", async () => {
     const payload = settingsPayload();
     payload.model_presets[0].provider = "deepseek";
     payload.model_presets[0].resolved_provider = "deepseek";
     payload.model_presets[0].model = "deepseek-flash";
     payload.model_presets[0].reasoning_effort = "high";
-    payload.model_presets[0].reasoning_effort_values = ["", "low", "medium", "high"];
     payload.providers = [{ name: "deepseek", label: "DeepSeek", configured: true }];
-    const catalog: ProviderModelsPayload = {
-      provider: "deepseek", label: "DeepSeek", status: "available", catalog_kind: "official",
-      models: [
-        {
-          id: payload.model_presets[0].model, max_output_tokens: 393_216,
-          input_modalities: ["text", "image"], output_modalities: ["text"],
-          reasoning_efforts: ["none", "low", "high", "max"], default_reasoning_effort: "high",
-        },
-        { id: "another-model", reasoning_efforts: ["ultra"] },
-      ], model_count: 2,
-    };
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("/provider-models?")
-      ? jsonResponse(catalog) : jsonResponse(payload)));
-    requestMutationMock.mockResolvedValue(payload);
+    vi.stubGlobal("fetch", vi.fn(() => jsonResponse(payload)));
+    requestMutationMock.mockImplementation(async (_action, args) => {
+      payload.model_presets = payload.model_presets.map((preset) => (
+        preset.name === args.name ? { ...preset, ...args } : preset
+      ));
+      return payload;
+    });
     renderSettingsView({ initialSection: "models", initialSettings: payload });
     await togglePresetEditor();
-    const input = screen.getByRole("combobox", { name: "Reasoning effort" });
-    fireEvent.click(input);
-    fireEvent.click(await screen.findByRole("option", { name: "max" }));
-    await waitFor(() => expect(input).toHaveValue("max"));
-    fireEvent.click(input);
-    expect(screen.queryByRole("option", { name: "ultra" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "medium" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("option", { name: "none" }));
-    await waitFor(() => expect(input).toHaveValue("none"));
-    fireEvent.click(input);
-    fireEvent.click(screen.getByRole("option", { name: "Default" }));
-    await waitFor(() => expect(input).toHaveValue(""));
-    fireEvent.click(input);
-    fireEvent.change(input, { target: { value: "provider-native-mode" } });
-    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByLabelText("Reasoning effort")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Advanced options/ }));
+    fireEvent.change(screen.getByLabelText("Temperature"), { target: { value: "0.2" } });
     await returnToPresetEditor();
     fireEvent.click(presetSaveButton());
     await waitFor(() => expect(requestMutationMock).toHaveBeenCalledWith(
-      "settings.model_configuration.update", expect.objectContaining({ reasoning_effort: "provider-native-mode" }), expect.any(Number),
+      "settings.model_configuration.update", expect.objectContaining({ temperature: 0.2 }), expect.any(Number),
     ));
+    expect(payload.model_presets[0]?.reasoning_effort).toBe("high");
   });
 
   it("loads provider models and lets users choose one without typing the id manually", async () => {
@@ -2212,7 +2141,6 @@ describe("Settings models", () => {
         ...payload.model_presets[0],
         model: "deepseek-reasoner",
         temperature: 0.4,
-        reasoning_effort: "provider-native-mode",
       },
       ],
     };
@@ -2255,10 +2183,7 @@ describe("Settings models", () => {
       target: { value: "0.4" },
     });
     await returnToPresetEditor();
-    fireEvent.change(screen.getByLabelText("Reasoning effort"), {
-      target: { value: "provider-native-mode" },
-    });
-    fireEvent.blur(screen.getByLabelText("Reasoning effort"));
+    expect(screen.queryByLabelText("Reasoning effort")).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -2274,9 +2199,6 @@ describe("Settings models", () => {
       );
       expect(saveCall).toBeDefined();
       expect(saveCall?.[1]).toEqual({ include_usage: false, name: "primary", model: "deepseek-reasoner" });
-      expect(requestMutationMock).toHaveBeenCalledWith(
-        "settings.model_configuration.update", expect.objectContaining({ reasoning_effort: "provider-native-mode" }), 20_000,
-      );
     });
   });
 });

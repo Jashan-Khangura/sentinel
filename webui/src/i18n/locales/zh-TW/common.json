@@ -308,11 +308,11 @@
       "completed": "重新啟動已完成，耗時 {{seconds}} 秒。"
     },
     "documentTitle": {
-      "base": "nanobot",
+      "base": "Sentinel",
       "chat": "{{title}}"
     },
     "meta": {
-      "description": "nanobot Web UI —— 與你的 nanobot 工作區對話。"
+      "description": "Sentinel —— 你的個人 AI 助理。"
     },
     "pairing": {
       "haveCode": "已收到配對碼？",
@@ -1842,6 +1842,7 @@
       },
       "chooseAI": "選擇模型",
       "switchModel": "切換模型",
+      "reasoningSaveFailed": "無法儲存推理等級。",
       "manageModels": "管理預設",
       "fallbackNotice": "本次已使用備用模型：{{model}}。",
       "checkModelSettings": "檢查模型設定",
